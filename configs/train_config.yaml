@@ -1,0 +1,62 @@
+# Math2LaTeX Training Configuration
+# All hyperparameters in one place. No magic numbers in code.
+
+data:
+  cache_dir: data/cached            # cached .pkl files
+  height: 128                       # render height (hyperparameter)
+  line_frac: 0.02                   # line width as fraction of height
+  pad: 8                            # image padding (pixels)
+  max_seq_len: 200                  # skip sequences longer than this
+  num_workers: 4                    # DataLoader workers — tune so rendering
+                                    # doesn't starve the GPU
+
+model:
+  # CNN encoder (paper Table 1)
+  encoder_type: paper_cnn           # paper_cnn | resnet18 (ablation)
+  
+  # Spatial encoding
+  spatial_encoding: row_lstm        # row_lstm | 2d_pe | both | none
+  row_encoder_hidden: 256           # paper: 256 → Bi-LSTM outputs 512
+  
+  # Transformer decoder
+  d_model: 256
+  nhead: 8
+  num_layers: 3                     # 2-3 for 8.8K samples, NOT 6
+  d_ff: 1024
+  dropout: 0.3
+  max_seq_len: 200
+  
+  # Coverage attention (Phase 3.5, off by default)
+  use_coverage: false
+  coverage_kernel_size: 11
+
+training:
+  batch_size: 32
+  epochs: 150                       # CROHME models need 100+ epochs
+  learning_rate: 3.0e-4             # AdamW — NOT 1e-3, too hot for Transformer
+  warmup_steps: 500                 # ~2 epochs at 275 steps/epoch
+  weight_decay: 1.0e-4
+  label_smoothing: 0.1
+  gradient_clip: 1.0
+  use_amp: true                     # matters on T4
+
+  # LR schedule
+  scheduler: cosine_warm_restarts
+  T_0: 30                           # restart every 30 epochs
+  eta_min: 1.0e-6
+  
+  # Augmentation
+  augment: true
+  
+  # Bucketed batching
+  num_buckets: 10
+
+inference:
+  beam_size: 5                      # paper: 5
+  max_decode_len: 200
+  length_penalty: 0.6               # tune this
+
+checkpoint:
+  save_dir: checkpoints             # local; override to Drive path on Colab
+  save_every_epoch: true            # Colab sessions die — save everything
+  resume: null                      # path to checkpoint to resume from
