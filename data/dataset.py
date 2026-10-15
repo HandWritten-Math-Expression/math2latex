@@ -93,7 +93,7 @@ class CROHMEDataset(Dataset):
         line_frac = self.line_frac
         if self.augment:
             strokes, line_frac = augment_strokes(
-                strokes, height=self.height
+                strokes, height=self.height, line_frac=line_frac,
             )
         
         # Rasterize
@@ -179,8 +179,13 @@ class BucketBatchSampler(Sampler):
         yield from batches
     
     def __len__(self) -> int:
-        total = sum(len(b) for b in self.buckets)
-        return (total + self.batch_size - 1) // self.batch_size
+        # Each bucket independently produces ceil(len(bucket) / batch_size)
+        # batches, so we must sum per-bucket counts rather than computing
+        # one global ceiling over total samples.
+        return sum(
+            (len(b) + self.batch_size - 1) // self.batch_size
+            for b in self.buckets
+        )
 
 
 def collate_fn(batch: List[Dict]) -> Dict[str, torch.Tensor]:

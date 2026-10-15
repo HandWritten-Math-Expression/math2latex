@@ -227,6 +227,7 @@ def augment_strokes(
     strokes: List[np.ndarray],
     height: float = 128.0,
     p: float = 0.8,
+    line_frac: float = 0.02,
 ) -> tuple:
     """Full augmentation pipeline.
     
@@ -237,12 +238,13 @@ def augment_strokes(
         strokes: Height-scaled strokes.
         height: Render height (for scaling jitter).
         p: Overall probability of applying augmentation.
+        line_frac: Base line width as fraction of height.  Passed through
+            (and optionally varied) so the caller's configured value is
+            respected rather than hard-coded.
         
     Returns:
         (augmented_strokes, line_frac) tuple.
     """
-    line_frac = 0.02  # default
-    
     if random.random() > p:
         return strokes, line_frac
     
@@ -266,6 +268,7 @@ def augment_strokes(
         strokes = coarser_sampling(strokes, keep_frac=0.7)
     
     if random.random() < 0.5:
-        line_frac = vary_thickness(strokes, base_line_frac=0.02, variation=0.4)
+        line_frac = vary_thickness(strokes, base_line_frac=line_frac, variation=0.4)
     
     return strokes, line_frac
+
