@@ -304,17 +304,19 @@ class Encoder(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
     def forward(
-        self, x: torch.Tensor
-    ) -> Tuple[torch.Tensor, Tuple[int, int]]:
+        self, x: torch.Tensor, widths: Optional[torch.Tensor] = None
+    ) -> Tuple[torch.Tensor, Tuple[int, int], Optional[torch.Tensor]]:
         """Forward pass.
         
         Args:
             x: Input image tensor of shape (B, 1, H, W).
+            widths: Optional (B,) tensor of original pixel widths before padding.
             
         Returns:
             Tuple of:
               - features: Encoded grid flattened to (B, S, d_model), where S = H' * W'
               - grid_shape: (H', W') spatial tuple for downstream attention / coverage
+              - mask: (B, S) bool tensor where True = padded position (or None if widths is None)
         """
         # Step 1: CNN feature extraction -> (B, 512, H', W')
         feat = self.cnn(x)
@@ -337,4 +339,12 @@ class Encoder(nn.Module):
         # Step 5: Linear projection, LayerNorm & Dropout
         out = self.dropout(self.norm(self.proj(feat_flat)))
         
-        return out, grid_shape
+        # Step 6: Memory key padding mask for downstream attention
+        mask = None
+        if widths is not None:
+            feat_widths = widths // 8
+            cols = torch.arange(W_prime, device=x.device).unsqueeze(0).expand(B, W_prime)
+            col_mask = cols >= feat_widths.unsqueeze(1)  # (B, W') True = padded
+            mask = col_mask.unsqueeze(1).expand(B, H_prime, W_prime).reshape(B, H_prime * W_prime)
+        
+        return out, grid_shape, mask
