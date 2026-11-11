@@ -152,12 +152,13 @@ class TestFullEncoder:
         x = torch.randn(B, 1, H, W)
         
         with torch.no_grad():
-            features, grid_shape = encoder(x)
+            features, grid_shape, mask = encoder(x)
             
         H_prime, W_prime = grid_shape
         assert H_prime == 16
         assert W_prime == 32
         assert features.shape == (B, 16 * 32, 256)
+        assert mask is None  # no widths passed
         assert not torch.isnan(features).any()
         assert not torch.isinf(features).any()
 
@@ -171,7 +172,7 @@ class TestFullEncoder:
         encoder.train()
         
         x = torch.randn(2, 1, 128, 160, requires_grad=True)
-        features, _ = encoder(x)
+        features, _, _ = encoder(x)
         
         loss = features.mean()
         loss.backward()
@@ -198,10 +199,35 @@ class TestFullEncoder:
         for w in test_widths:
             x = torch.randn(1, 1, 128, w)
             with torch.no_grad():
-                feat, (hp, wp) = encoder(x)
+                feat, (hp, wp), _ = encoder(x)
             assert feat.shape == (1, hp * wp, 256)
             assert hp == 16
             assert wp == w // 8
+
+    def test_encoder_padding_mask(self):
+        """Encoder correctly creates boolean memory key padding mask from widths."""
+        encoder = Encoder(encoder_type="paper_cnn", spatial_encoding="none", d_model=256)
+        encoder.eval()
+        # Batch of 2 images padded to width 256 (W' = 32)
+        # Sample 0 has original width 128 (feat_w = 16)
+        # Sample 1 has original width 256 (feat_w = 32)
+        x = torch.randn(2, 1, 128, 256)
+        widths = torch.tensor([128, 256], dtype=torch.long)
+        
+        with torch.no_grad():
+            feat, (hp, wp), mask = encoder(x, widths=widths)
+            
+        assert mask is not None
+        assert mask.shape == (2, hp * wp)
+        assert mask.dtype == torch.bool
+        
+        # Reshape to (2, hp, wp) to inspect spatial grid
+        mask_grid = mask.view(2, hp, wp)
+        # Sample 0: cols 0..15 should be False (valid), cols 16..31 should be True (padded)
+        assert not mask_grid[0, :, :16].any()
+        assert mask_grid[0, :, 16:].all()
+        # Sample 1: all cols should be False (not padded)
+        assert not mask_grid[1].any()
 
 
 if __name__ == "__main__":

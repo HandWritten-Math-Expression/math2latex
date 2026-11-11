@@ -210,6 +210,9 @@ def collate_fn(batch: List[Dict]) -> Dict[str, torch.Tensor]:
     labels = [s["label"] for s in batch]
     filenames = [s["filename"] for s in batch]
     
+    # Original image widths before padding
+    widths = torch.tensor([img.shape[2] for img in images], dtype=torch.long)
+    
     # Pad images to max width in batch (height is fixed)
     max_w = max(img.shape[2] for img in images)
     padded_images = []
@@ -240,6 +243,7 @@ def collate_fn(batch: List[Dict]) -> Dict[str, torch.Tensor]:
         "images": images_tensor,
         "token_ids": padded_ids,
         "lengths": lengths,
+        "widths": widths,
         "labels": labels,
         "filenames": filenames,
     }
