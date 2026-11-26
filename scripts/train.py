@@ -33,6 +33,7 @@ from torch.utils.data import DataLoader
 from model.math2latex import Math2LaTeX
 from data.dataset import CROHMEDataset, create_dataloader, collate_fn
 from data.vocab import Vocabulary, PAD_ID, SOS_ID, EOS_ID
+from data.normalize_latex import normalize_latex
 from utils.metrics import compute_exprate
 
 logging.basicConfig(
@@ -143,8 +144,8 @@ def evaluate_epoch(
 
             for i in range(to_decode):
                 pred_str = vocab.decode(gen_ids[i].tolist())
-                all_preds.append(pred_str)
-                all_targets.append(raw_labels[i])
+                all_preds.append(normalize_latex(pred_str))
+                all_targets.append(normalize_latex(raw_labels[i]))
 
             samples_decoded += to_decode
 
@@ -291,9 +292,14 @@ def train(
         train_samples = train_samples[:overfit_n]
         val_samples = train_samples
         batch_size = min(overfit_n, cfg_train["batch_size"])
-        epochs = override_epochs or 100
+        epochs = override_epochs or 300
         num_workers = 0
         augment = False
+        cfg_train["warmup_steps"] = 10
+        cfg_train["learning_rate"] = 1e-3
+        cfg_train["label_smoothing"] = 0.0
+        cfg_model["dropout"] = 0.0
+        cfg_ckpt["save_every_epoch"] = False
     else:
         batch_size = cfg_train["batch_size"]
         epochs = override_epochs or cfg_train["epochs"]

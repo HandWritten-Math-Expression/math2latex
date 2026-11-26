@@ -27,6 +27,7 @@ from model.math2latex import Math2LaTeX
 from model.inference import LaTeXGenerator
 from data.stroke_renderer import shift_to_origin, scale_to_height, compute_width, rasterize
 from data.vocab import Vocabulary
+from data.normalize_latex import normalize_latex
 from backend.examples import EXAMPLES
 
 logger = logging.getLogger(__name__)
@@ -40,11 +41,13 @@ class InferenceService:
 
     def __init__(self, checkpoint_path: Optional[str] = None):
         self.device = torch.device("cpu")
-        self.semaphore = threading.Semaphore(1)  # Protect small instance CPU from thrashing
+        concurrency = int(os.environ.get("CONCURRENT_WORKERS", "2"))
+        self.semaphore = threading.Semaphore(concurrency)  # Protect CPU from thrashing while allowing concurrent requests
         self.model: Optional[Math2LaTeX] = None
         self.vocab: Optional[Vocabulary] = None
         self.checkpoint_path = checkpoint_path or os.environ.get("CHECKPOINT_PATH", "checkpoints/best.pt")
         self.is_mock: bool = False
+        self._generators: dict = {}
 
         # Set PyTorch CPU threads
         n_threads = int(os.environ.get("TORCH_NUM_THREADS", "2"))
@@ -86,6 +89,7 @@ class InferenceService:
             self.model = Math2LaTeX.from_config(ckpt["config"], vocab_size=len(self.vocab)).to(self.device)
             self.model.load_state_dict(ckpt["model_state_dict"])
             self.model.eval()
+            self._generators.clear()
             self.is_mock = False
             logger.info(f"Successfully loaded Math2LaTeX model (vocab_size={len(self.vocab)}) on {self.device}.")
 
@@ -122,6 +126,17 @@ class InferenceService:
         width_tensor = torch.tensor([img_tensor.shape[3]], dtype=torch.long)
         return img_tensor, width_tensor
 
+    def _get_generator(self, beam_size: int = 1) -> LaTeXGenerator:
+        """Retrieves or creates a cached LaTeXGenerator instance for the specified beam size."""
+        if beam_size not in self._generators:
+            self._generators[beam_size] = LaTeXGenerator(
+                model=self.model,
+                vocab=self.vocab,
+                beam_size=beam_size,
+                max_decode_len=200,
+            )
+        return self._generators[beam_size]
+
     def predict_strokes(
         self,
         raw_strokes: List[List[List[float]]],
@@ -151,14 +166,10 @@ class InferenceService:
             img_tensor = img_tensor.to(self.device)
             width_tensor = width_tensor.to(self.device)
 
-            generator = LaTeXGenerator(
-                model=self.model,
-                vocab=self.vocab,
-                beam_size=beam_size,
-                max_decode_len=200,
-            )
+            generator = self._get_generator(beam_size=beam_size)
             predictions = generator.generate(img_tensor, widths=width_tensor)
-            latex = predictions[0] if predictions else ""
+            raw_latex = predictions[0] if predictions else ""
+            latex = normalize_latex(raw_latex)
             return latex, False
 
 
@@ -170,4 +181,3 @@ def get_service() -> InferenceService:
     if _service_instance is None:
         _service_instance = InferenceService()
     return _service_instance
-

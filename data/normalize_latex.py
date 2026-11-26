@@ -48,6 +48,10 @@ def normalize_latex(latex: str) -> str:
     # Remove spaces around ^ and _
     s = re.sub(r"\s*\^\s*", "^", s)
     s = re.sub(r"\s*_\s*", "_", s)
+
+    # Merge adjacent digits separated by spaces: '2 5' -> '25'
+    while re.search(r"(\d)\s+(\d)", s):
+        s = re.sub(r"(\d)\s+(\d)", r"\1\2", s)
     
     # --- Brace normalization ---
     # Add braces around single-char sub/superscripts for consistency:
@@ -66,14 +70,65 @@ def normalize_latex(latex: str) -> str:
     # \right) → \right) (already canonical)
     # \mathbf → \boldsymbol is NOT normalized (these are genuinely different)
     
-    # --- Remove redundant braces around entire expression ---
+    # --- Remove redundant braces around entire expression or standalone terms ---
     # {a+b} → a+b if the braces wrap the whole expression
     s = _strip_outer_braces(s)
+    # {x^{2}} + y → x^{2} + y (redundant term wrapper braces)
+    s = re.sub(r"(^|[\+\-\=\(\[\s])\s*\{([a-zA-Z0-9\^_\{\}\s]+?)\}", r"\1\2", s)
+    
+    # --- Delimiter balancing (fixes orphan \right, unclosed \left, unbalanced parens) ---
+    s = _balance_delimiters(s)
     
     # Final whitespace cleanup
     s = s.strip()
     
     return s
+
+
+def _balance_delimiters(s: str) -> str:
+    """Balances \left and \right and parentheses to prevent KaTeX parse errors."""
+    # Normalize spaces after \left and \right
+    s = re.sub(r"\\left\s*([(\[{\|.])", r"\\left\1", s)
+    s = re.sub(r"\\right\s*([)\]\}\|.])", r"\\right\1", s)
+    
+    tokens = re.split(r"(\\left[([{\\.|]|\\right[)\]\}\\|.]|\\left|\\right)", s)
+    stack = []
+    out = []
+    for t in tokens:
+        if not t:
+            continue
+        if t.startswith(r"\left"):
+            stack.append(t)
+            out.append(t)
+        elif t.startswith(r"\right"):
+            if stack:
+                stack.pop()
+                out.append(t)
+            else:
+                # Stray \right without matching \left
+                delim = t.replace(r"\right", "")
+                if delim in [")", "]", "}", "|"]:
+                    out.append(delim)
+        else:
+            out.append(t)
+            
+    while stack:
+        stack.pop()
+        out.append(r"\right.")
+        
+    res = "".join(out)
+    
+    # Balance parentheses
+    open_p = res.count("(")
+    close_p = res.count(")")
+    if close_p > open_p:
+        diff = close_p - open_p
+        for _ in range(diff):
+            res = re.sub(r"\)\s*$", "", res)
+    elif open_p > close_p:
+        res += ")" * (open_p - close_p)
+        
+    return res
 
 
 def _normalize_single_char_scripts(s: str) -> str:
