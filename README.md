@@ -1,3 +1,13 @@
+---
+title: Math2LaTeX
+emoji: ∑
+colorFrom: indigo
+colorTo: purple
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Math2LaTeX
 
 > Handwritten Math Expression → LaTeX using CNN + Transformer Decoder
