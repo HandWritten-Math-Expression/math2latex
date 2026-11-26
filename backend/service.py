@@ -122,7 +122,13 @@ class InferenceService:
         )
 
         # Convert to tensor normalized [0, 1]
-        img_tensor = torch.from_numpy(img_np).float().unsqueeze(0).unsqueeze(0) / 255.0
+        try:
+            img_tensor = torch.from_numpy(img_np).float().unsqueeze(0).unsqueeze(0) / 255.0
+        except RuntimeError:
+            # Resilient fallback: converts raw byte buffer if PyTorch C-API rejects NumPy 2.x ABI
+            t = torch.frombuffer(bytearray(img_np.tobytes()), dtype=torch.uint8).reshape(img_np.shape).float()
+            img_tensor = t.unsqueeze(0).unsqueeze(0) / 255.0
+
         width_tensor = torch.tensor([img_tensor.shape[3]], dtype=torch.long)
         return img_tensor, width_tensor
 

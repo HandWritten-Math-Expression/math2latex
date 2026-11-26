@@ -292,11 +292,45 @@ def _handle_explicit_action(latex: str, target_var: Optional[str], action: str) 
 
 
 def _safe_parse(latex: str):
-    """Parse latex → SymPy expr; return None on failure."""
-    try:
-        return _parse_latex(latex)
-    except Exception:
+    """Parse latex → SymPy expr; return None on failure.
+
+    Includes multi-stage fallback:
+    1. Direct _parse_latex
+    2. Cleaned operators and whitespace
+    3. Equation split on '=': Eq(lhs, rhs)
+    """
+    if not latex or not latex.strip():
         return None
+    s = latex.strip()
+    try:
+        return _parse_latex(s)
+    except Exception as exc:
+        logger.debug("Direct _parse_latex failed for %r: %s", s, exc)
+
+    # Fallback 1: Normalise redundant spacing around operators
+    clean_s = re.sub(r'\s+', ' ', s)
+    clean_s = re.sub(r'\s*=\s*', '=', clean_s)
+    clean_s = re.sub(r'\s*\+\s*', '+', clean_s)
+    clean_s = re.sub(r'\s*-\s*', '-', clean_s)
+    try:
+        return _parse_latex(clean_s)
+    except Exception:
+        pass
+
+    # Fallback 2: Handle equations by splitting on '='
+    if "=" in s:
+        parts = s.split("=")
+        if len(parts) == 2 and parts[0].strip() and parts[1].strip():
+            try:
+                lhs = _safe_parse(parts[0])
+                rhs = _safe_parse(parts[1])
+                if lhs is not None and rhs is not None:
+                    from sympy import Eq as SymEq
+                    return SymEq(lhs, rhs)
+            except Exception:
+                pass
+
+    return None
 
 
 # ── Derivative ──────────────────────────────────────────────────────────────
