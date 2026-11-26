@@ -6,12 +6,12 @@ fastapi>=0.100.0
 uvicorn[standard]>=0.23.0
 pydantic>=2.0.0
 
-# Mathematical CAS Engine
+# Mathematical CAS Engine (Pin antlr4 to 4.11.1 for SymPy LaTeX grammar compatibility)
 sympy>=1.12
-antlr4-python3-runtime>=4.11.0
+antlr4-python3-runtime==4.11.1
 
-# Computer Vision & Stroke Processing
-numpy>=1.24.0
+# Computer Vision & Stroke Processing (NumPy <2 required for PyTorch C-API compatibility)
+numpy>=1.24.0,<2.0.0
 Pillow>=10.0.0
 
 # Machine Learning & Deep Learning (CPU wheels used in Docker)
