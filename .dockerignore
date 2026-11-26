@@ -1,0 +1,22 @@
+.git/
+.gitignore
+.pytest_cache/
+tests/
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.log
+
+# Exclude raw training datasets and heavy cache files from the build context
+data/raw/
+data/cached/*.pkl
+data/cached/train.pkl
+data/cached/val.pkl
+data/cached/test.pkl
+
+# Keep checkpoints/best.pt only, exclude other training checkpoints
+checkpoints/epoch_*.pt
+checkpoints/latest.pt
