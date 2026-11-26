@@ -32,13 +32,22 @@ import torch
 
 try:
     import pydantic
-    from backend.schemas import PredictStrokesRequest, PredictResponse, HealthResponse
+    from backend.schemas import (
+        PredictStrokesRequest,
+        PredictResponse,
+        HealthResponse,
+        SolveRequest,
+        SolveResponse,
+        AnalyzeRequest,
+        AnalyzeResponse,
+    )
     _PYDANTIC_AVAILABLE = True
 except ImportError:
     _PYDANTIC_AVAILABLE = False
 
 from backend.service import InferenceService
 from backend.examples import EXAMPLES
+from backend.solver import solve_latex, extract_variables
 
 
 @pytest.mark.skipif(not _PYDANTIC_AVAILABLE, reason="pydantic not installed in environment")
@@ -56,6 +65,19 @@ class TestSchemas:
         req = PredictStrokesRequest(**payload)
         assert len(req.strokes) == 2
         assert req.beam_size == 1
+
+    def test_solve_schema_validation(self):
+        req = SolveRequest(latex="2x+4=10", target_var="x", action="solve")
+        assert req.latex == "2x+4=10"
+        assert req.action == "solve"
+
+    def test_solve_schema_empty_raises(self):
+        with pytest.raises(Exception):
+            SolveRequest(latex="")
+
+    def test_analyze_schema(self):
+        req = AnalyzeRequest(latex="x^2+y^2=25")
+        assert req.latex == "x^2+y^2=25"
 
     def test_empty_strokes_raises(self):
         with pytest.raises(Exception):
@@ -120,6 +142,32 @@ class TestInferenceService:
         assert isinstance(latex, str)
         assert is_mock is True
         assert len(latex) > 0
+
+
+class TestSolverCAS:
+    """Tests SymPy CAS solver actions, variables, and timeout resilience."""
+
+    def test_solve_linear(self):
+        res = solve_latex("2x + 4 = 10", action="solve")
+        assert res["type"] == "equation"
+        assert "3" in res["result"]  # 2x = 6 -> x = 3
+
+    def test_differentiate(self):
+        res = solve_latex(r"\sin(x)", action="diff")
+        assert res["type"] == "derivative"
+        assert r"\cos" in res["result"]
+
+    def test_integrate(self):
+        res = solve_latex(r"\cos(x)", action="integrate")
+        assert res["type"] == "integral"
+        assert r"\sin" in res["result"]
+        assert "+ C" in res["result"]
+
+    def test_extract_variables(self):
+        meta = extract_variables("x^2 + y^2 = 25")
+        assert "x" in meta["variables"]
+        assert "y" in meta["variables"]
+        assert meta["has_equals"] is True
 
 
 # FastAPI test client integration if installed

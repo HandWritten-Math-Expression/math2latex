@@ -21,9 +21,18 @@ from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
-from backend.schemas import PredictStrokesRequest, PredictResponse, HealthResponse
+from backend.schemas import (
+    PredictStrokesRequest,
+    PredictResponse,
+    HealthResponse,
+    SolveRequest,
+    SolveResponse,
+    AnalyzeRequest,
+    AnalyzeResponse,
+)
 from backend.service import get_service, InferenceService
 from backend.examples import EXAMPLES
+from backend.solver import solve_latex, extract_variables
 
 logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -38,11 +47,19 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# CORS Middleware: allow all origins in local dev (including file:// origin "null", localhost, 127.0.0.1)
+# CORS Middleware: W3C compliant configuration
+allowed_origins_env = os.environ.get("ALLOWED_ORIGINS", "").strip()
+if allowed_origins_env:
+    origins = [o.strip() for o in allowed_origins_env.split(",") if o.strip()]
+    allow_credentials = True
+else:
+    origins = ["*"]
+    allow_credentials = False  # Wildcard cannot be used with credentials per W3C CORS spec
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=origins,
+    allow_credentials=allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -100,6 +117,63 @@ def predict_strokes(payload: PredictStrokesRequest) -> PredictResponse:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Inference failed: {str(e)}",
         )
+
+
+@app.post(
+    "/api/v1/solve",
+    response_model=SolveResponse,
+    status_code=status.HTTP_200_OK,
+)
+def solve_expression(payload: SolveRequest) -> SolveResponse:
+    """Solves / simplifies a LaTeX expression using SymPy CAS.
+
+    Body: {
+        "latex": "2x+3y=12",
+        "target_var": "y",           // optional — solve for this variable
+        "action": "auto"             // optional — "auto"|"solve"|"simplify"|"factor"|"diff"|"integrate"
+    }
+    Returns: { "type", "label", "result", "numeric", "variables", "error" }
+    """
+    latex = payload.latex.strip()
+    if not latex:
+        raise HTTPException(status_code=400, detail="latex field cannot be empty")
+    target_var = payload.target_var
+    action = payload.action or "auto"
+    try:
+        raw_res = solve_latex(latex, target_var=target_var, action=action)
+        return SolveResponse(**raw_res)
+    except Exception as exc:
+        logger.error("Solver error: %s", exc, exc_info=True)
+        return SolveResponse(
+            type="error",
+            label="Error",
+            result="",
+            numeric=None,
+            variables=[],
+            error=str(exc),
+        )
+
+
+@app.post(
+    "/api/v1/analyze",
+    response_model=AnalyzeResponse,
+    status_code=status.HTTP_200_OK,
+)
+def analyze_expression(payload: AnalyzeRequest) -> AnalyzeResponse:
+    """Analyzes a LaTeX expression — returns free variables and graphability.
+
+    Body: { "latex": "x^{2}+y^{2}=25" }
+    Returns: { "variables": ["x","y"], "graphable": true, "has_equals": true }
+    """
+    latex = payload.latex.strip()
+    if not latex:
+        return AnalyzeResponse(variables=[], graphable=False, has_equals=False)
+    try:
+        raw_res = extract_variables(latex)
+        return AnalyzeResponse(**raw_res)
+    except Exception as exc:
+        logger.error("Analyze error: %s", exc, exc_info=True)
+        return AnalyzeResponse(variables=[], graphable=False, has_equals=False)
 
 
 if __name__ == "__main__":
