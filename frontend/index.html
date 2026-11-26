@@ -3,422 +3,939 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Math2LaTeX — Handwritten Math to LaTeX</title>
+  <title>Math2LaTeX — Handwritten Math to Canonical LaTeX</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } }
+    };
+  </script>
+
   <!-- KaTeX CSS & JS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+
+  <!-- Desmos Calculator API -->
+  <script src="https://www.desmos.com/api/v1.9/calculator.js?apiKey=dcb31709b452b1cf9dc26972add0fda6"></script>
+
   <style>
-    /* Prevent touch gesture conflicts on the drawing canvas */
-    #mathCanvas {
-      touch-action: none;
-      cursor: crosshair;
+    * { font-family: 'Inter', system-ui, sans-serif; }
+    #mathCanvas { touch-action: none; cursor: crosshair; }
+    #graphPlaceholder { transition: opacity 0.3s ease; }
+    #graphPlaceholder.hidden-graph { opacity: 0; pointer-events: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .anim-spin { animation: spin 0.75s linear infinite; }
+    #canvasPlaceholder { transition: opacity 0.2s ease; }
+    #katexOutput { transition: opacity 0.15s ease; min-height: 48px; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 4px; }
+    .glass-badge {
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
     }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
 
-  <!-- Header -->
-  <header class="bg-white border-b border-slate-200 py-4 px-6 shadow-sm flex items-center justify-between">
+<body class="bg-[#F8FAFC] text-slate-800 min-h-screen flex flex-col font-sans">
+
+  <!-- ══════════════ HEADER ══════════════ -->
+  <header class="bg-white border-b border-slate-200 py-3.5 px-6 shadow-xs flex items-center justify-between sticky top-0 z-20">
     <div class="flex items-center space-x-3">
-      <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-lg shadow-sm">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-base shadow-sm">
         ∑
       </div>
       <div>
-        <h1 class="text-xl font-bold tracking-tight text-slate-900">Math2LaTeX</h1>
-        <p class="text-xs text-slate-500">Handwritten Expression to Canonical LaTeX</p>
+        <h1 class="text-base font-bold tracking-tight text-slate-900 leading-none">Math2LaTeX</h1>
+        <p class="text-xs text-slate-400 mt-0.5 leading-none">Handwritten Math → Canonical LaTeX & Interactive CAS</p>
       </div>
-    </div>
-    <div id="backendStatus" class="flex items-center space-x-2 text-xs px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600">
-      <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse" id="statusDot"></span>
-      <span id="statusText">Checking server...</span>
     </div>
   </header>
 
-  <!-- Main Content -->
-  <main class="flex-1 max-w-6xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+  <!-- ══════════════ MAIN 2-COLUMN LAYOUT ══════════════ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
 
-    <!-- Canvas Column (7 cols) -->
-    <section class="lg:col-span-7 flex flex-col space-y-3">
+    <!-- ─── LEFT COLUMN: Drawing Canvas, Solver & Examples ─── -->
+    <section class="flex flex-col space-y-4">
+
+      <!-- Canvas Toolbar -->
       <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-slate-700 uppercase tracking-wider">Drawing Canvas</h2>
-        <!-- Canvas Controls -->
         <div class="flex items-center space-x-2">
-          <button id="undoBtn" class="px-2.5 py-1 text-xs font-medium rounded border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 transition">
+          <span class="w-1.5 h-4 rounded-full bg-indigo-500 inline-block"></span>
+          <h2 class="text-xs font-semibold text-slate-600 uppercase tracking-wider">Drawing Canvas</h2>
+        </div>
+        <div class="flex items-center space-x-2">
+          <button id="undoBtn"
+            class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-2xs cursor-pointer">
             ↶ Undo
           </button>
-          <button id="redoBtn" class="px-2.5 py-1 text-xs font-medium rounded border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 transition">
+          <button id="redoBtn"
+            class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-2xs cursor-pointer">
             ↷ Redo
           </button>
-          <button id="clearBtn" class="px-3 py-1 text-xs font-medium rounded border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition">
+          <span class="w-px h-3.5 bg-slate-200"></span>
+          <button id="clearBtn"
+            class="px-3 py-1 text-xs font-medium rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition shadow-2xs cursor-pointer">
             Clear
           </button>
         </div>
       </div>
 
-      <!-- Canvas Frame -->
-      <div class="relative w-full h-80 md:h-96 bg-white rounded-xl border border-slate-300 shadow-inner overflow-hidden flex items-center justify-center">
+      <!-- Canvas Box -->
+      <div class="relative w-full h-80 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex items-center justify-center">
         <canvas id="mathCanvas" class="w-full h-full block"></canvas>
-        <div id="canvasPlaceholder" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-slate-400 transition-opacity">
-          <svg class="w-10 h-10 mb-2 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+        <div id="canvasPlaceholder" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-slate-300 select-none">
+          <svg class="w-12 h-12 mb-2 text-slate-200" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M38 6l12 12-26 26H12V32L38 6z" stroke-linejoin="round"/>
+            <path d="M32 12l12 12"/>
+            <path d="M20 44h16" stroke-linecap="round" opacity=".5"/>
           </svg>
-          <p class="text-sm">Draw a mathematical expression here...</p>
+          <p class="text-sm font-medium text-slate-400">Draw a mathematical expression here…</p>
+          <p class="text-xs text-slate-300 mt-0.5">Try x² + y² = 25 or 2x + 4 = 10 or \sin(x)</p>
+        </div>
+        <div id="predictingBadge"
+          class="hidden absolute top-3 right-3 glass-badge flex items-center gap-1.5 text-xs font-medium text-indigo-600 px-3 py-1 rounded-full border border-indigo-100 shadow-xs">
+          <svg class="w-3 h-3 anim-spin" viewBox="0 0 24 24">
+            <circle class="opacity-20" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"/>
+            <path class="opacity-80" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+          </svg>Recognizing…
         </div>
       </div>
 
-      <!-- Example Gallery -->
-      <div class="bg-white border border-slate-200 rounded-lg p-3">
-        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Try Recorded Examples:</p>
-        <div id="examplesContainer" class="flex flex-wrap gap-2">
-          <!-- Populated by JS -->
+      <!-- Example Gallery Card (Directly Under Canvas) -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5">Try Recorded Examples:</p>
+        <div id="examplesContainer" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <!-- ═══ EQUATION SOLVER & CAS (Fixed Card) ═══ -->
+      <div id="actionBar" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="text-xs font-semibold text-slate-600 uppercase tracking-wider flex items-center gap-2">
+            <span class="w-5 h-5 rounded-md bg-violet-50 border border-violet-100 text-violet-600 inline-flex items-center justify-center">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m-6 4h6m-6 4h4m-7 5h10a2 2 0 002-2V6a2 2 0 00-2-2H7a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+              </svg>
+            </span>
+            Equation Solver & CAS
+          </span>
+          <span class="text-[11px] text-slate-400">Click a variable or CAS tool to compute</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-semibold text-slate-600">Solve for:</span>
+          <!-- Dynamic variable chips -->
+          <div id="varChipsContainer" class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs text-slate-300 italic">waiting…</span>
+          </div>
+          <!-- Custom variable input -->
+          <div class="flex items-center gap-1 ml-1">
+            <input id="customVarInput" type="text" maxlength="2"
+              placeholder="var" disabled
+              class="w-10 px-2 py-1 text-xs font-mono text-center bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-400 focus:bg-white disabled:opacity-40 disabled:cursor-not-allowed transition-all" />
+            <button id="customVarGoBtn" onclick="handleSolveCustomVar()" disabled
+              class="px-2.5 py-1 text-xs font-medium text-violet-700 bg-violet-50 border border-violet-200 rounded-lg hover:bg-violet-100 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer">
+              Go
+            </button>
+          </div>
+          <!-- Spacer -->
+          <span class="w-px h-5 bg-slate-200 mx-1"></span>
+          <!-- CAS tool buttons -->
+          <button id="simplifyBtn" onclick="handleAction('simplify')" disabled
+            class="cas-btn inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-teal-50 hover:border-teal-200 hover:text-teal-700 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-50 disabled:hover:border-slate-200 disabled:hover:text-slate-600 transition-all cursor-pointer">
+            ✦ Simplify
+          </button>
+          <button id="factorBtn" onclick="handleAction('factor')" disabled
+            class="cas-btn inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-50 disabled:hover:border-slate-200 disabled:hover:text-slate-600 transition-all cursor-pointer">
+            ⟨⟩ Factor
+          </button>
+          <button id="diffBtn" onclick="handleAction('diff')" disabled
+            class="cas-btn inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-50 disabled:hover:border-slate-200 disabled:hover:text-slate-600 transition-all cursor-pointer">
+            ∂ d/dx
+          </button>
+          <button id="integrateBtn" onclick="handleAction('integrate')" disabled
+            class="cas-btn inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-purple-50 hover:border-purple-200 hover:text-purple-700 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-50 disabled:hover:border-slate-200 disabled:hover:text-slate-600 transition-all cursor-pointer">
+            ∫ dx
+          </button>
+          <button id="continuityBtn" onclick="handleAction('continuity')" disabled
+            class="cas-btn inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-emerald-50 hover:border-emerald-200 hover:text-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-50 disabled:hover:border-slate-200 disabled:hover:text-slate-600 transition-all cursor-pointer">
+            ∿ Continuity
+          </button>
+          <button id="differentiabilityBtn" onclick="handleAction('differentiability')" disabled
+            class="cas-btn inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-amber-50 hover:border-amber-200 hover:text-amber-700 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-50 disabled:hover:border-slate-200 disabled:hover:text-slate-600 transition-all cursor-pointer">
+            f′ Differentiability
+          </button>
         </div>
       </div>
-    </section>
 
-    <!-- LaTeX Output Column (5 cols) -->
-    <section class="lg:col-span-5 flex flex-col space-y-4">
-      <h2 class="text-sm font-semibold text-slate-700 uppercase tracking-wider">LaTeX Recognition</h2>
-
-      <!-- Math Preview (KaTeX) Card -->
-      <div class="bg-white rounded-xl border border-slate-300 shadow-sm p-6 flex flex-col justify-between min-h-[160px]">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-2 mb-3">
-          <span class="text-xs font-medium text-slate-400">Rendered Formula</span>
-          <span id="predictingIndicator" class="hidden text-xs text-indigo-600 font-medium flex items-center space-x-1">
-            <svg class="animate-spin h-3.5 w-3.5" viewBox="0 0 24 24">
-              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle>
-              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-            </svg>
-            <span>Predicting...</span>
+      <!-- ═══ SOLVER RESULT CARD (Fixed Card) ═══ -->
+      <div id="solverCard" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 bg-slate-50/50">
+          <div class="flex items-center gap-2">
+            <span class="w-5 h-5 rounded-md bg-violet-50 border border-violet-100 text-violet-600 inline-flex items-center justify-center">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"/>
+              </svg>
+            </span>
+            <span class="text-xs font-semibold text-slate-600 uppercase tracking-wider">Solution</span>
+            <span id="solverLabel"
+              class="text-xs font-medium text-slate-400 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
+              Standby
+            </span>
+          </div>
+          <span id="solverSpinner"
+            class="hidden text-xs text-violet-500 flex items-center gap-1">
+            <svg class="w-3.5 h-3.5 anim-spin" viewBox="0 0 24 24">
+              <circle class="opacity-20" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"/>
+              <path class="opacity-80" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+            </svg>Solving…
           </span>
         </div>
-        <div id="katexOutput" class="flex-1 flex items-center justify-center text-2xl text-slate-900 overflow-x-auto py-2">
-          <span class="text-slate-300 italic text-base">Formula preview will appear here</span>
+        <div class="px-5 py-4 min-h-[68px] flex flex-col justify-center">
+          <div class="flex items-center gap-3">
+            <span id="solverArrow" class="text-slate-200 text-xl font-light shrink-0">⟹</span>
+            <div id="solverResult" class="text-xl text-slate-900 overflow-x-auto flex-1 select-text">
+              <span class="text-slate-300 italic text-sm">Solution will appear here</span>
+            </div>
+          </div>
+          <div id="solverNumeric" class="hidden mt-2 ml-8 text-xs text-slate-500 font-mono"></div>
+          <div id="solverError" class="hidden mt-2 text-xs text-rose-500 italic"></div>
+        </div>
+        <div class="px-4 py-2 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+          <span>Computed by SymPy CAS</span>
+        </div>
+      </div>
+
+      <!-- Mock Banner -->
+      <div id="mockBanner"
+        class="hidden px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 text-xs flex items-center gap-2">
+        <span class="text-sm">⚠️</span>
+        <div><span class="font-semibold">Mock mode:</span> Model weights not loaded. Using stroke library.</div>
+      </div>
+
+    </section>
+
+    <!-- ─── RIGHT COLUMN: Recognition & Interactive Desmos Plot ─── -->
+    <section class="flex flex-col space-y-4">
+
+      <div class="flex items-center justify-between">
+        <div class="flex items-center space-x-2">
+          <span class="w-1.5 h-4 rounded-full bg-violet-500 inline-block"></span>
+          <h2 class="text-xs font-semibold text-slate-600 uppercase tracking-wider">Recognition & Visualization</h2>
+        </div>
+        <span id="predictingIndicator" class="hidden text-xs text-indigo-600 font-medium flex items-center space-x-1">
+          <svg class="animate-spin h-3.5 w-3.5" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+          <span>Predicting…</span>
+        </span>
+      </div>
+
+      <!-- Math Preview (KaTeX) Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between min-h-[140px]">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-2 mb-2">
+          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Rendered Formula</span>
+        </div>
+        <div id="katexOutput" class="flex-1 flex items-center justify-center text-2xl text-slate-900 overflow-x-auto py-2 select-text">
+          <span class="text-slate-300 italic text-sm">Formula preview will appear here</span>
         </div>
       </div>
 
       <!-- Editable LaTeX Output -->
-      <div class="bg-white rounded-xl border border-slate-300 shadow-sm p-4 flex flex-col space-y-2">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col space-y-2">
         <div class="flex items-center justify-between">
-          <label for="latexInput" class="text-xs font-medium text-slate-500">LaTeX Markup (Editable)</label>
-          <button id="copyBtn" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium flex items-center space-x-1">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          <label for="latexInput" class="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            LaTeX Markup <span class="text-slate-400 font-normal normal-case">(editable)</span>
+          </label>
+          <button id="copyBtn" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium flex items-center space-x-1 cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+              <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
             </svg>
             <span id="copyBtnText">Copy LaTeX</span>
           </button>
         </div>
-        <textarea
-          id="latexInput"
-          rows="3"
-          placeholder="\text{Waiting for input...}"
-          class="w-full p-2.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white resize-none"
-        ></textarea>
+        <textarea id="latexInput" rows="2"
+          placeholder="\text{Waiting for input…}"
+          class="w-full p-2.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:bg-white resize-none text-slate-700 leading-relaxed transition-all select-text">
+        </textarea>
       </div>
 
-      <!-- Mock Indicator Notice -->
-      <div id="mockBanner" class="hidden p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start space-x-2">
-        <span class="text-base leading-none">⚠️</span>
-        <div>
-          <span class="font-semibold">Mock Mode Active:</span>
-          Backend is serving demo formulas because model weights are training. Predictions are synthetic.
+      <!-- ═══ INTERACTIVE PLOT (DESMOS) — DISTINCT CARD WITH DISTINCT BUTTON ═══ -->
+      <div id="graphSection" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <!-- Card Header with Separate Plot Graph Button -->
+        <div class="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 bg-slate-50/50">
+          <div class="flex items-center gap-2">
+            <span class="w-5 h-5 rounded-md bg-indigo-50 border border-indigo-100 text-indigo-600 inline-flex items-center justify-center">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8m0 0h-5m5 0v5"/>
+              </svg>
+            </span>
+            <span class="text-xs font-semibold text-slate-600 uppercase tracking-wider">Interactive Plot</span>
+            <span id="graphEquation"
+              class="hidden text-xs font-mono text-indigo-600 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md max-w-[160px] truncate">
+            </span>
+          </div>
+          <!-- Action Controls in Graph Header -->
+          <div class="flex items-center gap-2">
+            <button id="plotGraphBtn" onclick="handlePlotGraph()"
+              class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg
+                     border border-indigo-200 bg-indigo-50 text-indigo-600
+                     hover:bg-indigo-100 hover:border-indigo-300
+                     disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-indigo-50
+                     transition-all shadow-2xs cursor-pointer"
+              disabled>
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8m0 0h-5m5 0v5"/>
+              </svg>
+              Plot Graph
+            </button>
+            <button onclick="resetDesmosView()"
+              class="text-xs font-medium text-slate-400 hover:text-slate-600 px-2 py-1 rounded transition-colors cursor-pointer">
+              Reset view
+            </button>
+          </div>
+        </div>
+
+        <!-- Graph Container -->
+        <div class="relative w-full h-72">
+          <div id="desmosContainer" class="w-full h-full"></div>
+          
+          <!-- Standby Placeholder Overlay -->
+          <div id="graphPlaceholder"
+            class="absolute inset-0 flex flex-col items-center justify-center bg-white select-none">
+            <svg class="w-14 h-14 mb-2 text-slate-200" viewBox="0 0 80 80" fill="none">
+              <line x1="8" y1="40" x2="72" y2="40" stroke="#E2E8F0" stroke-width="1.5"/>
+              <line x1="40" y1="8"  x2="40" y2="72" stroke="#E2E8F0" stroke-width="1.5"/>
+              <line x1="8" y1="20" x2="72" y2="20" stroke="#F1F5F9" stroke-width="1"/>
+              <line x1="8" y1="60" x2="72" y2="60" stroke="#F1F5F9" stroke-width="1"/>
+              <line x1="20" y1="8" x2="20" y2="72" stroke="#F1F5F9" stroke-width="1"/>
+              <line x1="60" y1="8" x2="60" y2="72" stroke="#F1F5F9" stroke-width="1"/>
+              <polyline points="68,36 72,40 68,44" stroke="#CBD5E1" stroke-width="1.5" stroke-linejoin="round" fill="none"/>
+              <polyline points="36,12 40,8  44,12" stroke="#CBD5E1" stroke-width="1.5" stroke-linejoin="round" fill="none"/>
+              <path d="M14 62 C26 62 30 10 40 10 C50 10 54 62 66 62" stroke="#A5B4FC" stroke-width="2" stroke-dasharray="4 3" fill="none" opacity="0.6"/>
+            </svg>
+            <p class="text-xs font-medium text-slate-400">Graph Standby</p>
+          </div>
+        </div>
+
+        <!-- Graph Footer -->
+        <div class="px-4 py-2 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+          <span>Powered by Desmos • Drag to pan • Scroll to zoom</span>
+          <span id="graphStatus">Standby</span>
         </div>
       </div>
-    </section>
 
+    </section>
   </main>
 
-  <!-- Script -->
+  <!-- ══════════════ SCRIPT ══════════════ -->
   <script>
-    // Automatically use the current web origin or default to http://localhost:8000
     const API_BASE = window.location.origin.startsWith("http")
       ? window.location.origin
       : "http://localhost:8000";
 
-    // DOM Elements
-    const canvas = document.getElementById("mathCanvas");
-    const ctx = canvas.getContext("2d");
-    const placeholder = document.getElementById("canvasPlaceholder");
-    const clearBtn = document.getElementById("clearBtn");
-    const undoBtn = document.getElementById("undoBtn");
-    const redoBtn = document.getElementById("redoBtn");
-    const copyBtn = document.getElementById("copyBtn");
-    const copyBtnText = document.getElementById("copyBtnText");
-    const katexOutput = document.getElementById("katexOutput");
-    const latexInput = document.getElementById("latexInput");
+    // ─── DOM refs ───
+    const canvas              = document.getElementById("mathCanvas");
+    const ctx                 = canvas.getContext("2d");
+    const placeholder         = document.getElementById("canvasPlaceholder");
+    const clearBtn            = document.getElementById("clearBtn");
+    const undoBtn             = document.getElementById("undoBtn");
+    const redoBtn             = document.getElementById("redoBtn");
+    const copyBtn             = document.getElementById("copyBtn");
+    const copyBtnText         = document.getElementById("copyBtnText");
+    const katexOutput         = document.getElementById("katexOutput");
+    const latexInput          = document.getElementById("latexInput");
     const predictingIndicator = document.getElementById("predictingIndicator");
-    const statusText = document.getElementById("statusText");
-    const statusDot = document.getElementById("statusDot");
-    const mockBanner = document.getElementById("mockBanner");
-    const examplesContainer = document.getElementById("examplesContainer");
+    const predictingBadge     = document.getElementById("predictingBadge");
+    const mockBanner          = document.getElementById("mockBanner");
+    const examplesContainer   = document.getElementById("examplesContainer");
+    const actionBar           = document.getElementById("actionBar");
+    const plotGraphBtn        = document.getElementById("plotGraphBtn");
+    const varChipsContainer   = document.getElementById("varChipsContainer");
+    const customVarInput      = document.getElementById("customVarInput");
+    const customVarGoBtn      = document.getElementById("customVarGoBtn");
+    const simplifyBtn         = document.getElementById("simplifyBtn");
+    const factorBtn           = document.getElementById("factorBtn");
+    const diffBtn             = document.getElementById("diffBtn");
+    const graphPlaceholder    = document.getElementById("graphPlaceholder");
+    const graphEquation       = document.getElementById("graphEquation");
+    const graphStatus         = document.getElementById("graphStatus");
+    const solverCard          = document.getElementById("solverCard");
+    const solverLabel         = document.getElementById("solverLabel");
+    const solverSpinner       = document.getElementById("solverSpinner");
+    const solverArrow         = document.getElementById("solverArrow");
+    const solverResult        = document.getElementById("solverResult");
+    const solverNumeric       = document.getElementById("solverNumeric");
+    const solverError         = document.getElementById("solverError");
 
-    // State
-    // Raw strokes sent to model: List[List[[x, y]]]
-    let strokesHistory = [];
-    let redoHistory = [];
-    let currentStroke = [];
-    let isDrawing = false;
-    let debounceTimer = null;
-    let abortController = null;
+    // ─── State ───
+    let strokesHistory   = [];
+    let redoHistory      = [];
+    let currentStroke    = [];
+    let isDrawing        = false;
+    let debounceTimer    = null;
+    let abortController  = null;
+    let desmosCalc       = null;
+    let currentLatex     = "";
+    let currentVars      = [];
 
-    // Retina Canvas Setup
+    // ════════════════════════════════════════
+    //  CANVAS
+    // ════════════════════════════════════════
     function resizeCanvas() {
       const rect = canvas.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = rect.width * dpr;
+      const dpr  = window.devicePixelRatio || 1;
+      canvas.width  = rect.width  * dpr;
       canvas.height = rect.height * dpr;
       ctx.scale(dpr, dpr);
       redrawCanvas();
+      if (desmosCalc) {
+        try { desmosCalc.resize(); } catch (_) {}
+      }
     }
     window.addEventListener("resize", resizeCanvas);
 
-    // Coordinate conversion
-    function getCanvasCoords(e) {
+    function getCoords(e) {
       const rect = canvas.getBoundingClientRect();
-      return [
-        e.clientX - rect.left,
-        e.clientY - rect.top,
-      ];
+      return [e.clientX - rect.left, e.clientY - rect.top];
     }
 
-    // Pointer Event Listeners (supports Mouse, Touch, Apple Pencil)
     canvas.addEventListener("pointerdown", (e) => {
-      // Ignore right clicks or palm touches
-      if (e.pointerType === "touch" && e.isPrimary === false) return;
+      if (e.pointerType === "touch" && !e.isPrimary) return;
       if (e.button !== 0) return;
-
       canvas.setPointerCapture(e.pointerId);
       isDrawing = true;
-      redoHistory = []; // clear redo on new action
+      redoHistory = [];
       placeholder.style.opacity = "0";
-
-      const [x, y] = getCanvasCoords(e);
+      const [x, y] = getCoords(e);
       currentStroke = [[x, y]];
-
-      // Draw initial point / dot
       ctx.beginPath();
       ctx.arc(x, y, 1.5, 0, Math.PI * 2);
-      ctx.fillStyle = "#0f172a";
+      ctx.fillStyle = "#1E293B";
       ctx.fill();
     });
 
     canvas.addEventListener("pointermove", (e) => {
       if (!isDrawing) return;
-      const [x, y] = getCanvasCoords(e);
-      const prev = currentStroke[currentStroke.length - 1];
-
+      const [x, y] = getCoords(e);
+      const prev   = currentStroke[currentStroke.length - 1];
       currentStroke.push([x, y]);
-
-      // Visual rendering: smooth connected line
       ctx.beginPath();
       ctx.moveTo(prev[0], prev[1]);
       ctx.lineTo(x, y);
-      ctx.strokeStyle = "#0f172a";
-      ctx.lineWidth = 3.0;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#1E293B";
+      ctx.lineWidth   = 2.8;
+      ctx.lineCap     = "round";
+      ctx.lineJoin    = "round";
       ctx.stroke();
     });
 
     function endStroke(e) {
       if (!isDrawing) return;
       isDrawing = false;
-      try {
-        canvas.releasePointerCapture(e.pointerId);
-      } catch (_) {}
-
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
       if (currentStroke.length > 0) {
         strokesHistory.push(currentStroke);
         currentStroke = [];
-        updateHistoryButtons();
+        updateButtons();
         schedulePrediction();
       }
     }
-
-    canvas.addEventListener("pointerup", endStroke);
+    canvas.addEventListener("pointerup",     endStroke);
     canvas.addEventListener("pointercancel", endStroke);
 
-    // Redraw entire visual canvas from strokesHistory
     function redrawCanvas() {
       const rect = canvas.getBoundingClientRect();
       ctx.clearRect(0, 0, rect.width, rect.height);
-
-      if (strokesHistory.length === 0) {
-        placeholder.style.opacity = "1";
-        return;
-      }
+      if (strokesHistory.length === 0) { placeholder.style.opacity = "1"; return; }
       placeholder.style.opacity = "0";
-
-      ctx.strokeStyle = "#0f172a";
-      ctx.lineWidth = 3.0;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-
+      ctx.strokeStyle = "#1E293B";
+      ctx.lineWidth   = 2.8;
+      ctx.lineCap     = "round";
+      ctx.lineJoin    = "round";
       for (const stroke of strokesHistory) {
         if (stroke.length === 1) {
           ctx.beginPath();
           ctx.arc(stroke[0][0], stroke[0][1], 1.5, 0, Math.PI * 2);
-          ctx.fillStyle = "#0f172a";
+          ctx.fillStyle = "#1E293B";
           ctx.fill();
         } else {
           ctx.beginPath();
           ctx.moveTo(stroke[0][0], stroke[0][1]);
-          for (let i = 1; i < stroke.length; i++) {
-            ctx.lineTo(stroke[i][0], stroke[i][1]);
-          }
+          for (let i = 1; i < stroke.length; i++) ctx.lineTo(stroke[i][0], stroke[i][1]);
           ctx.stroke();
         }
       }
     }
 
-    function updateHistoryButtons() {
+    function updateButtons() {
       undoBtn.disabled = strokesHistory.length === 0;
       redoBtn.disabled = redoHistory.length === 0;
     }
 
-    // Button Actions
     clearBtn.addEventListener("click", () => {
       strokesHistory = [];
-      redoHistory = [];
+      redoHistory    = [];
       redrawCanvas();
-      updateHistoryButtons();
+      updateButtons();
       renderKaTeX("");
       latexInput.value = "";
+      hideGraph();
+      hideSolver();
+      hideActionBar();
     });
 
     undoBtn.addEventListener("click", () => {
       if (strokesHistory.length > 0) {
         redoHistory.push(strokesHistory.pop());
-        redrawCanvas();
-        updateHistoryButtons();
-        schedulePrediction();
+        redrawCanvas(); updateButtons(); schedulePrediction();
       }
     });
 
     redoBtn.addEventListener("click", () => {
       if (redoHistory.length > 0) {
         strokesHistory.push(redoHistory.pop());
-        redrawCanvas();
-        updateHistoryButtons();
-        schedulePrediction();
+        redrawCanvas(); updateButtons(); schedulePrediction();
       }
     });
 
-    // KaTeX Safe Rendering (throwOnError: false prevents UI crashes on syntax errors)
+    // ════════════════════════════════════════
+    //  KATEX RENDER & DELIMITER SANITIZATION
+    // ════════════════════════════════════════
+    function sanitizeForKatex(latex) {
+      if (!latex) return "";
+      let s = latex.trim();
+
+      // Normalize spaces after \left and \right
+      s = s.replace(/\\left\s*([(\[{\|.\\])/g, "\\left$1");
+      s = s.replace(/\\right\s*([)\]\}\|.\\])/g, "\\right$1");
+
+      // Balance \left and \right
+      const tokens = s.split(/(\\left[([{\\|.]|\\right[)\]\}\\|.]|\\left|\\right)/g);
+      const stack = [];
+      const out = [];
+
+      for (const t of tokens) {
+        if (!t) continue;
+        if (t.startsWith("\\left")) {
+          stack.push(t);
+          out.push(t);
+        } else if (t.startsWith("\\right")) {
+          if (stack.length > 0) {
+            stack.pop();
+            out.push(t);
+          } else {
+            // Stray \right without a matching \left
+            const delim = t.replace("\\right", "").trim();
+            if (delim && delim !== ".") {
+              out.push(delim);
+            }
+          }
+        } else {
+          out.push(t);
+        }
+      }
+
+      while (stack.length > 0) {
+        stack.pop();
+        out.push("\\right.");
+      }
+
+      s = out.join("");
+
+      // Balance open & close parentheses ( )
+      const openP = (s.match(/\(/g) || []).length;
+      const closeP = (s.match(/\)/g) || []).length;
+      if (closeP > openP) {
+        const diff = closeP - openP;
+        for (let i = 0; i < diff; i++) {
+          s = s.replace(/\)\s*$/, "");
+        }
+      } else if (openP > closeP) {
+        s += ")".repeat(openP - closeP);
+      }
+
+      // Balance curly braces { }
+      const openB = (s.match(/\{/g) || []).length;
+      const closeB = (s.match(/\}/g) || []).length;
+      if (openB > closeB) {
+        s += "}".repeat(openB - closeB);
+      } else if (closeB > openB) {
+        const diff = closeB - openB;
+        for (let i = 0; i < diff; i++) {
+          s = s.replace(/\}\s*$/, "");
+        }
+      }
+
+      return s.trim();
+    }
+
     function renderKaTeX(latex) {
       latexInput.value = latex;
+      currentLatex = latex;
+
       if (!latex || !latex.trim()) {
-        katexOutput.innerHTML = '<span class="text-slate-300 italic text-base">Formula preview will appear here</span>';
+        katexOutput.innerHTML =
+          '<span class="text-slate-300 italic text-sm">Formula preview will appear here</span>';
+        hideActionBar();
+        hideSolver();
+        hideGraph();
+        plotGraphBtn.disabled = true;
         return;
       }
 
+      plotGraphBtn.disabled = false;
+
       if (window.katex) {
+        const cleanLatex = sanitizeForKatex(latex);
         try {
-          katex.render(latex, katexOutput, {
+          katex.render(cleanLatex, katexOutput, {
             displayMode: true,
-            throwOnError: false, // Prevents throwing on invalid tokens
-            errorColor: "#ef4444",
+            throwOnError: true,
           });
-        } catch (e) {
-          katexOutput.textContent = latex;
+        } catch (e1) {
+          try {
+            // Fallback: strip \left and \right prefixes completely
+            const simplified = cleanLatex
+              .replace(/\\left\s*([(\[{|])/g, "$1")
+              .replace(/\\right\s*([)\]}|])/g, "$1")
+              .replace(/\\left\./g, "")
+              .replace(/\\right\./g, "");
+            katex.render(simplified, katexOutput, {
+              displayMode: true,
+              throwOnError: true,
+            });
+          } catch (e2) {
+            katex.render(cleanLatex, katexOutput, {
+              displayMode: true,
+              throwOnError: false,
+              errorColor: "#ef4444",
+            });
+          }
         }
       } else {
         katexOutput.textContent = latex;
       }
+
+      analyzeExpression(latex);
     }
 
-    // Live editing of LaTeX in textarea
-    latexInput.addEventListener("input", (e) => {
-      renderKaTeX(e.target.value);
-    });
+    latexInput.addEventListener("input", (e) => renderKaTeX(e.target.value));
 
-    // Copy to clipboard
     copyBtn.addEventListener("click", async () => {
       if (!latexInput.value) return;
       try {
         await navigator.clipboard.writeText(latexInput.value);
         copyBtnText.textContent = "Copied!";
         setTimeout(() => (copyBtnText.textContent = "Copy LaTeX"), 2000);
-      } catch (err) {
-        console.error("Clipboard write failed", err);
-      }
+      } catch (_) {}
     });
 
-    // Debounced Prediction with In-Flight Cancellation
+    // ════════════════════════════════════════
+    //  PREDICTION
+    // ════════════════════════════════════════
     function schedulePrediction() {
-      if (debounceTimer) clearTimeout(debounceTimer);
-      if (abortController) abortController.abort(); // Cancel previous request
-
-      if (strokesHistory.length === 0) {
-        renderKaTeX("");
-        return;
-      }
-
-      debounceTimer = setTimeout(runPrediction, 800); // 800ms debounce
+      if (debounceTimer)   clearTimeout(debounceTimer);
+      if (abortController) abortController.abort();
+      if (strokesHistory.length === 0) { renderKaTeX(""); return; }
+      debounceTimer = setTimeout(runPrediction, 750);
     }
 
     async function runPrediction() {
       abortController = new AbortController();
       predictingIndicator.classList.remove("hidden");
-
+      predictingBadge.classList.remove("hidden");
       try {
-        const payload = {
-          strokes: strokesHistory,
-          beam_size: 1, // Fast greedy default
-        };
-
         const res = await fetch(`${API_BASE}/api/v1/predict/strokes`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ strokes: strokesHistory, beam_size: 1 }),
           signal: abortController.signal,
         });
-
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-
         renderKaTeX(data.latex);
-        if (data.mock) {
-          mockBanner.classList.remove("hidden");
-        } else {
-          mockBanner.classList.add("hidden");
-        }
+        mockBanner.classList.toggle("hidden", !data.mock);
       } catch (err) {
-        if (err.name === "AbortError") return; // Ignored: newer request superseded
+        if (err.name === "AbortError") return;
         console.error("Prediction error:", err);
       } finally {
         predictingIndicator.classList.add("hidden");
+        predictingBadge.classList.add("hidden");
       }
     }
 
-    // Check Backend Health & Load Recorded Examples
-    async function initApp() {
-      resizeCanvas();
-      updateHistoryButtons();
+    // ════════════════════════════════════════
+    //  ANALYZE EXPRESSION
+    // ════════════════════════════════════════
+    let analyzeDebounce = null;
 
+    function analyzeExpression(latex) {
+      if (analyzeDebounce) clearTimeout(analyzeDebounce);
+      analyzeDebounce = setTimeout(() => runAnalyze(latex), 250);
+    }
+
+    async function runAnalyze(latex) {
       try {
-        const res = await fetch(`${API_BASE}/api/health`);
+        const res = await fetch(`${API_BASE}/api/v1/analyze`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ latex }),
+        });
         const data = await res.json();
-        statusDot.className = "w-2 h-2 rounded-full " + (data.mode === "model" ? "bg-emerald-500" : "bg-amber-400");
-        statusText.textContent = data.mode === "model" ? "Model Ready" : "Mock Mode (Ready)";
-        if (data.mode === "mock") mockBanner.classList.remove("hidden");
+        currentVars = data.variables || [];
+        updateActionBar();
       } catch (err) {
-        statusDot.className = "w-2 h-2 rounded-full bg-rose-500";
-        statusText.textContent = "Offline (Local Demo)";
+        currentVars = [];
+        const matches = latex.match(/(?<![a-zA-Z\\])([a-zA-Z])(?![a-zA-Z])/g);
+        if (matches) {
+          const skip = new Set(['d','e','i','f','r','c','s','t','l','n','g','q']);
+          currentVars = [...new Set(matches.map(m => m.toLowerCase()).filter(v => !skip.has(v)))].sort();
+        }
+        updateActionBar();
+      }
+    }
+
+    // ════════════════════════════════════════
+    //  ACTION BARS & CONTROLS
+    // ════════════════════════════════════════
+    function updateActionBar() {
+      if (!currentLatex || !currentLatex.trim()) {
+        hideActionBar();
+        return;
       }
 
-      // Load Examples
+      // Enable CAS controls & custom variable input
+      customVarInput.disabled = false;
+      customVarGoBtn.disabled = false;
+      document.querySelectorAll(".cas-btn").forEach(btn => btn.disabled = false);
+
+      // Populate variable chips on the Left side
+      varChipsContainer.innerHTML = "";
+      if (currentVars.length === 0) {
+        const hint = document.createElement("span");
+        hint.className = "text-xs text-slate-300 italic";
+        hint.textContent = "none detected";
+        varChipsContainer.appendChild(hint);
+        return;
+      }
+
+      for (const v of currentVars) {
+        const chip = document.createElement("button");
+        chip.className = [
+          "inline-flex items-center gap-1 px-3 py-1 text-xs font-mono font-semibold rounded-lg",
+          "border border-violet-200 bg-violet-50 text-violet-700",
+          "hover:bg-violet-100 hover:border-violet-300 transition-all cursor-pointer shadow-2xs"
+        ].join(" ");
+        chip.textContent = v;
+        chip.onclick = () => handleSolveFor(v);
+        varChipsContainer.appendChild(chip);
+      }
+    }
+
+    function hideActionBar() {
+      currentVars = [];
+      varChipsContainer.innerHTML = '<span class="text-xs text-slate-300 italic">waiting…</span>';
+      customVarInput.value    = "";
+      customVarInput.disabled = true;
+      customVarGoBtn.disabled = true;
+      document.querySelectorAll(".cas-btn").forEach(btn => btn.disabled = true);
+    }
+
+    // ─── Actions ───
+    function handlePlotGraph() {
+      if (!currentLatex || !currentLatex.trim()) return;
+      plotToDesmos(currentLatex);
+    }
+
+    function handleSolveFor(varName) {
+      runSolve(currentLatex, varName, "solve");
+    }
+
+    function handleSolveCustomVar() {
+      const v = customVarInput.value.trim().toLowerCase();
+      if (!v) return;
+      runSolve(currentLatex, v, "solve");
+      customVarInput.value = "";
+    }
+
+    function handleAction(action) {
+      const targetVar = currentVars.length > 0 ? currentVars[0] : null;
+      runSolve(currentLatex, targetVar, action);
+    }
+
+    // ════════════════════════════════════════
+    //  DESMOS GRAPH
+    // ════════════════════════════════════════
+    function initDesmos() {
+      if (desmosCalc) return;
+      const container = document.getElementById("desmosContainer");
+      if (!container || typeof Desmos === "undefined") return;
+      desmosCalc = Desmos.GraphingCalculator(container, {
+        expressions:       false,
+        settingsMenu:      false,
+        zoomButtons:       true,
+        expressionsTopbar: false,
+        border:            false,
+        keypad:            false,
+        fontSize:          13,
+      });
+    }
+
+    function desmosLatexClean(latex) {
+      let s = sanitizeForKatex(latex);
+      s = s.replace(/(\d)\s+(\d)/g, "$1$2");
+      s = s.replace(/(\d)\s+(\d)/g, "$1$2");
+      s = s.replace(/(?<![a-zA-Z\\])X(?![a-zA-Z])/g, "x");
+      s = s.replace(/(?<![a-zA-Z\\])Y(?![a-zA-Z])/g, "y");
+      s = s.replace(/(^|[\+\-\=\(\[\s])\s*\{([a-zA-Z0-9\^_\{\}\s]+?)\}/g, "$1$2");
+      // Desmos does not use \left and \right
+      s = s.replace(/\\left\s*([(\[{|])/g, "$1")
+           .replace(/\\right\s*([)\]}|])/g, "$1")
+           .replace(/\\left\./g, "")
+           .replace(/\\right\./g, "");
+      return s.trim();
+    }
+
+    function plotToDesmos(latex) {
+      if (!desmosCalc) initDesmos();
+      if (!desmosCalc) return;
+      const expr = desmosLatexClean(latex);
+      graphEquation.textContent = expr;
+      graphEquation.classList.remove("hidden");
+      graphStatus.textContent = "Live";
+      graphPlaceholder.classList.add("hidden-graph");
+      desmosCalc.setExpression({ id: "eq", latex: expr, color: "#6366F1" });
+      setTimeout(() => {
+        try { desmosCalc.resize(); } catch (_) {}
+      }, 100);
+    }
+
+    function hideGraph() {
+      if (desmosCalc) desmosCalc.setExpression({ id: "eq", latex: "" });
+      graphEquation.textContent = "";
+      graphEquation.classList.add("hidden");
+      graphPlaceholder.classList.remove("hidden-graph");
+      graphStatus.textContent = "Standby";
+    }
+
+    function resetDesmosView() {
+      if (!desmosCalc) return;
+      desmosCalc.setMathBounds({ left: -10, right: 10, bottom: -7, top: 7 });
+    }
+
+    // ════════════════════════════════════════
+    //  SYMPY SOLVER
+    // ════════════════════════════════════════
+    const TYPE_META = {
+      equation:   { icon: "🔍", color: "text-violet-600  bg-violet-50  border-violet-100"  },
+      derivative: { icon: "∂",  color: "text-blue-600    bg-blue-50    border-blue-100"    },
+      integral:   { icon: "∫",  color: "text-indigo-600  bg-indigo-50  border-indigo-100"  },
+      expression: { icon: "✦",  color: "text-teal-600    bg-teal-50    border-teal-100"    },
+      numeric:    { icon: "=",  color: "text-emerald-600 bg-emerald-50 border-emerald-100" },
+      error:      { icon: "⚠",  color: "text-rose-600    bg-rose-50    border-rose-100"    },
+    };
+
+    async function runSolve(latex, targetVar, action) {
+      if (!latex) return;
+      solverSpinner.classList.remove("hidden");
       try {
-        const res = await fetch(`${API_BASE}/api/v1/examples`);
+        const body = { latex, action: action || "auto" };
+        if (targetVar) body.target_var = targetVar;
+        const res = await fetch(`${API_BASE}/api/v1/solve`, {
+          method:  "POST",
+          headers: { "Content-Type": "application/json" },
+          body:    JSON.stringify(body),
+        });
+        const data = await res.json();
+        displaySolverResult(data);
+      } catch (err) {
+        console.warn("Solver error:", err);
+      } finally {
+        solverSpinner.classList.add("hidden");
+      }
+    }
+
+    function displaySolverResult(data) {
+      if (data.type === "error" || !data.result) {
+        const meta = TYPE_META.error;
+        solverLabel.textContent = "Cannot parse";
+        solverLabel.className   = `text-xs font-medium px-2 py-0.5 rounded-md border ${meta.color}`;
+        solverArrow.className   = "text-slate-200 text-xl font-light shrink-0";
+        solverResult.innerHTML  = "";
+        solverError.textContent = data.error || "Could not solve this expression";
+        solverError.classList.remove("hidden");
+        solverNumeric.classList.add("hidden");
+        return;
+      }
+
+      solverError.classList.add("hidden");
+      solverArrow.className = "text-slate-300 text-xl font-light shrink-0";
+      const meta = TYPE_META[data.type] || TYPE_META.expression;
+      solverLabel.textContent = `${meta.icon}  ${data.label}`;
+      solverLabel.className   = `text-xs font-medium px-2 py-0.5 rounded-md border ${meta.color}`;
+
+      if (window.katex && data.result) {
+        try {
+          katex.render(data.result, solverResult, {
+            displayMode: true, throwOnError: false, errorColor: "#ef4444"
+          });
+        } catch (_) { solverResult.textContent = data.result; }
+      } else {
+        solverResult.textContent = data.result || "—";
+      }
+
+      if (data.numeric) {
+        solverNumeric.textContent = "≈ " + data.numeric;
+        solverNumeric.classList.remove("hidden");
+      } else {
+        solverNumeric.classList.add("hidden");
+      }
+    }
+
+    function hideSolver() {
+      solverLabel.textContent = "Standby";
+      solverLabel.className   = "text-xs font-medium text-slate-400 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md";
+      solverArrow.className   = "text-slate-200 text-xl font-light shrink-0";
+      solverResult.innerHTML  = '<span class="text-slate-300 italic text-sm">Solution will appear here</span>';
+      solverError.classList.add("hidden");
+      solverNumeric.classList.add("hidden");
+    }
+
+    // ════════════════════════════════════════
+    //  INIT
+    // ════════════════════════════════════════
+    async function initApp() {
+      resizeCanvas();
+      updateButtons();
+      initDesmos();
+
+      try {
+        const res  = await fetch(`${API_BASE}/api/health`);
+        const data = await res.json();
+        const ok   = data.mode === "model";
+        if (!ok) mockBanner.classList.remove("hidden");
+      } catch (_) {}
+
+      try {
+        const res      = await fetch(`${API_BASE}/api/v1/examples`);
         const examples = await res.json();
         renderExamples(examples);
       } catch (_) {
-        // Fallback default examples if backend offline
         renderExamples([
-          { id: "x1", label: "x + 1", latex: "x + 1" },
-          { id: "frac", label: "\\frac{a}{b}", latex: "\\frac{a}{b}" },
-          { id: "emc2", label: "E = mc^2", latex: "E = m c^{2}" }
+          { id: "x1",     label: "x + 1",          latex: "x + 1" },
+          { id: "emc2",   label: "E = m c^2",      latex: "E = m c^{2}" },
+          { id: "circle", label: "x^2 + y^2 = 25", latex: "x^{2} + y^{2} = 25" },
+          { id: "linear", label: "2x + 4 = 10",    latex: "2x + 4 = 10" },
+          { id: "sin",    label: "\\sin(x)",       latex: "\\sin(x)" },
         ]);
       }
     }
@@ -427,17 +944,26 @@
       examplesContainer.innerHTML = "";
       for (const ex of examples) {
         const btn = document.createElement("button");
-        btn.className = "px-3 py-1 text-xs font-mono rounded bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 border border-slate-200 transition";
+        btn.className = [
+          "px-3 py-1 text-xs font-mono rounded-lg",
+          "bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 border border-slate-200",
+          "transition-all cursor-pointer whitespace-nowrap"
+        ].join(" ");
         btn.textContent = ex.label;
         btn.onclick = () => {
+          hideSolver();
+          hideGraph();
           if (ex.strokes) {
-            // Load real recorded stroke coordinates
             strokesHistory = JSON.parse(JSON.stringify(ex.strokes));
             redoHistory = [];
             redrawCanvas();
-            updateHistoryButtons();
+            updateButtons();
             schedulePrediction();
           } else {
+            strokesHistory = [];
+            redoHistory = [];
+            redrawCanvas();
+            updateButtons();
             renderKaTeX(ex.latex);
           }
         };
@@ -449,4 +975,3 @@
   </script>
 </body>
 </html>
-
