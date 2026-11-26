@@ -35,10 +35,10 @@ COPY data/cached/vocab.json data/cached/vocab.json
 RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
 USER appuser
 
-# Standard port configuration (Hugging Face Spaces expects 7860, Cloud Run overrides via PORT)
+# Standard port & resource configuration (Lightweight CPU mode for 512MB RAM hosts)
 ENV PORT=7860
-ENV TORCH_NUM_THREADS=2
-ENV CONCURRENT_WORKERS=2
+ENV TORCH_NUM_THREADS=1
+ENV CONCURRENT_WORKERS=1
 ENV SOLVER_TIMEOUT_SECONDS=3.5
 ENV CHECKPOINT_PATH=checkpoints/best.pt
 ENV MOCK_MODEL=0

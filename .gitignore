@@ -32,7 +32,8 @@ ENV/
 
 # Data & Datasets (never commit raw datasets or binary caches)
 data/raw/
-data/cached/
+data/cached/*.pkl
+!data/cached/vocab.json
 *.pkl
 *.inkml
 *.InkML

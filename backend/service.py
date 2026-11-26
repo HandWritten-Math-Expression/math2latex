@@ -10,6 +10,7 @@ Handles:
 
 import os
 import sys
+import gc
 import threading
 import logging
 from typing import List, Tuple, Optional
@@ -167,7 +168,7 @@ class InferenceService:
             return mock_latex, True
 
         # Synchronous inference wrapped with Semaphore to prevent CPU thrashing
-        with self.semaphore:
+        with self.semaphore, torch.inference_mode():
             img_tensor, width_tensor = self.strokes_to_tensor(raw_strokes)
             img_tensor = img_tensor.to(self.device)
             width_tensor = width_tensor.to(self.device)
@@ -176,6 +177,11 @@ class InferenceService:
             predictions = generator.generate(img_tensor, widths=width_tensor)
             raw_latex = predictions[0] if predictions else ""
             latex = normalize_latex(raw_latex)
+
+            # Clean memory immediately
+            del img_tensor, width_tensor
+            gc.collect()
+
             return latex, False
 
 
