@@ -1,5 +1,19 @@
-# Backend API dependencies
+# Math2LaTeX Backend & Serving Runtime Dependencies
+# Pinned for lightweight CPU container / cloud deployment
+
+# Web framework & validation
 fastapi>=0.100.0
 uvicorn[standard]>=0.23.0
 pydantic>=2.0.0
 
+# Mathematical CAS Engine
+sympy>=1.12
+antlr4-python3-runtime>=4.11.0
+
+# Computer Vision & Stroke Processing
+numpy>=1.24.0
+Pillow>=10.0.0
+
+# Machine Learning & Deep Learning (CPU wheels used in Docker)
+torch>=2.0.0
+torchvision>=0.15.0

@@ -63,6 +63,34 @@ try:
         checkpoint: Optional[str] = Field(default=None, description="Path to active checkpoint file.")
         device: str = Field(default="cpu", description="Compute device used for inference.")
 
+    class SolveRequest(BaseModel):
+        """Request payload for SymPy solver."""
+        latex: str = Field(..., min_length=1, max_length=1000, description="LaTeX math expression to solve or analyze.")
+        target_var: Optional[str] = Field(default=None, max_length=20, description="Optional target variable to solve for or differentiate with respect to.")
+        action: Optional[str] = Field(
+            default="auto",
+            description="CAS action to perform: 'auto', 'solve', 'simplify', 'factor', 'diff', 'integrate', 'continuity', 'differentiability'."
+        )
+
+    class SolveResponse(BaseModel):
+        """Response payload from SymPy solver."""
+        type: str = Field(..., description="Result type: 'equation', 'derivative', 'integral', 'expression', 'numeric', or 'error'.")
+        label: str = Field(..., description="Short descriptive label for the result.")
+        result: str = Field(default="", description="LaTeX string of computed answer.")
+        numeric: Optional[str] = Field(default=None, description="Optional decimal approximation.")
+        variables: List[str] = Field(default_factory=list, description="Free variables detected in the expression.")
+        error: Optional[str] = Field(default=None, description="Error message if computation failed.")
+
+    class AnalyzeRequest(BaseModel):
+        """Request payload to extract metadata and free variables from LaTeX expression."""
+        latex: str = Field(..., min_length=1, max_length=1000, description="LaTeX expression to analyze.")
+
+    class AnalyzeResponse(BaseModel):
+        """Response payload with extracted variables and graphability."""
+        variables: List[str] = Field(default_factory=list, description="Sorted list of free variable names.")
+        graphable: bool = Field(default=False, description="Whether the expression can be plotted.")
+        has_equals: bool = Field(default=False, description="Whether the expression contains an equals sign.")
+
 except ImportError:
     # Lightweight fallback when pydantic is not yet installed
     class PredictStrokesRequest:
@@ -72,4 +100,16 @@ except ImportError:
         pass
 
     class HealthResponse:
+        pass
+
+    class SolveRequest:
+        pass
+
+    class SolveResponse:
+        pass
+
+    class AnalyzeRequest:
+        pass
+
+    class AnalyzeResponse:
         pass
