@@ -39,9 +39,7 @@ data/cached/
 
 # Model checkpoints & weights
 checkpoints/*.pt
-checkpoints/*.pth
-checkpoints/*.bin
-checkpoints/*.ckpt
+!checkpoints/best.pt
 !checkpoints/.gitkeep
 
 # Logs and tracking
