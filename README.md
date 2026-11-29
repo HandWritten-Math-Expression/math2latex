@@ -21,6 +21,9 @@ Canvas strokes → render (height-normalized) → CNN encoder (paper Table 1)
     → Row Bi-LSTM + 2D PE → Transformer decoder (2-3 layers) → LaTeX tokens
 ```
 
+<img width="850" height="1100" alt="image" src="https://github.com/user-attachments/assets/3ef26e1e-8c2b-44f0-b8da-bc88af65326e" />
+
+
 ## Quick Start
 
 ### 1. Install dependencies
