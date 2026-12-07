@@ -29,10 +29,17 @@ from backend.schemas import (
     SolveResponse,
     AnalyzeRequest,
     AnalyzeResponse,
+    InsightsResponse,
+    # PracticeGenerateRequest,
+    # PracticeGenerateResponse,
+    # PracticeCheckRequest,
+    # PracticeCheckResponse,
 )
 from backend.service import get_service, InferenceService
 from backend.examples import EXAMPLES
 from backend.solver import solve_latex, extract_variables
+from backend.insights import compute_function_insights
+# from backend.practice import generate_similar_problem, check_practice_answer
 
 logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -140,7 +147,14 @@ def solve_expression(payload: SolveRequest) -> SolveResponse:
     target_var = payload.target_var
     action = payload.action or "auto"
     try:
-        raw_res = solve_latex(latex, target_var=target_var, action=action)
+        raw_res = solve_latex(
+            latex,
+            target_var=target_var,
+            action=action,
+            limit_to=payload.limit_to,
+            lower_bound=payload.lower_bound,
+            upper_bound=payload.upper_bound,
+        )
         return SolveResponse(**raw_res)
     except Exception as exc:
         logger.error("Solver error: %s", exc, exc_info=True)
@@ -174,6 +188,61 @@ def analyze_expression(payload: AnalyzeRequest) -> AnalyzeResponse:
     except Exception as exc:
         logger.error("Analyze error: %s", exc, exc_info=True)
         return AnalyzeResponse(variables=[], graphable=False, has_equals=False)
+
+
+@app.post(
+    "/api/v1/insights",
+    response_model=InsightsResponse,
+    status_code=status.HTTP_200_OK,
+)
+def get_function_insights(payload: AnalyzeRequest) -> InsightsResponse:
+    """Computes roots, y-intercept, extrema, and symmetry for a 1-var function."""
+    try:
+        res = compute_function_insights(payload.latex)
+        return InsightsResponse(**res)
+    except Exception as exc:
+        logger.error("Insights error: %s", exc, exc_info=True)
+        return InsightsResponse(supported=False)
+
+
+# [Disabled: Practice Similar endpoints]
+# @app.post(
+#     "/api/v1/practice/generate",
+#     response_model=PracticeGenerateResponse,
+#     status_code=status.HTTP_200_OK,
+# )
+# def practice_generate(payload: PracticeGenerateRequest) -> PracticeGenerateResponse:
+#     """Generates a randomized practice problem similar to the given expression."""
+#     try:
+#         res = generate_similar_problem(
+#             latex=payload.latex,
+#             action=payload.action or "auto",
+#             target_var=payload.target_var,
+#         )
+#         return PracticeGenerateResponse(**res)
+#     except Exception as exc:
+#         logger.error("Practice generate error: %s", exc, exc_info=True)
+#         raise HTTPException(status_code=500, detail=str(exc))
+#
+#
+# @app.post(
+#     "/api/v1/practice/check",
+#     response_model=PracticeCheckResponse,
+#     status_code=status.HTTP_200_OK,
+# )
+# def practice_check(payload: PracticeCheckRequest) -> PracticeCheckResponse:
+#     """Symbolically checks a student's practice answer using SymPy."""
+#     try:
+#         res = check_practice_answer(
+#             problem_latex=payload.problem_latex,
+#             student_latex=payload.student_latex,
+#             action=payload.action or "auto",
+#             target_var=payload.target_var,
+#         )
+#         return PracticeCheckResponse(**res)
+#     except Exception as exc:
+#         logger.error("Practice check error: %s", exc, exc_info=True)
+#         return PracticeCheckResponse(correct=False, feedback=f"Could not grade: {exc}", expected_latex="")
 
 
 if __name__ == "__main__":
