@@ -48,6 +48,8 @@ except ImportError:
 from backend.service import InferenceService
 from backend.examples import EXAMPLES
 from backend.solver import solve_latex, extract_variables
+from backend.insights import compute_function_insights
+from backend.practice import generate_similar_problem, check_practice_answer
 
 
 @pytest.mark.skipif(not _PYDANTIC_AVAILABLE, reason="pydantic not installed in environment")
@@ -151,17 +153,166 @@ class TestSolverCAS:
         res = solve_latex("2x + 4 = 10", action="solve")
         assert res["type"] == "equation"
         assert "3" in res["result"]  # 2x = 6 -> x = 3
+        assert len(res["steps"]) >= 3
+        assert any("Isolate" in s["title"] for s in res["steps"])
+
+    def test_solve_quadratic_steps(self):
+        res = solve_latex("x^2 - 5x + 6 = 0", action="solve")
+        assert res["type"] == "equation"
+        assert "2" in res["result"] and "3" in res["result"]
+        assert any("Discriminant" in s["title"] for s in res["steps"])
 
     def test_differentiate(self):
         res = solve_latex(r"\sin(x)", action="diff")
         assert res["type"] == "derivative"
         assert r"\cos" in res["result"]
+        assert len(res["steps"]) >= 2
+
+    def test_differentiate_chain_and_product(self):
+        res_chain = solve_latex(r"\sin(x^2)", action="diff")
+        assert any("Chain Rule" in s["title"] for s in res_chain["steps"])
+
+        res_prod = solve_latex(r"x \cos(x)", action="diff")
+        assert any("Product Rule" in s["title"] for s in res_prod["steps"])
+
+    def test_differentiate_explicit_ddx_forms(self):
+        # Bare product after d/dx (must not strip closing paren of \sin(x))
+        for action in ("auto", "diff"):
+            res = solve_latex(r"\frac{d}{dx} x \sin(x)", action=action)
+            assert res["error"] is None
+            assert res["type"] == "derivative"
+            assert res["label"] == "d/dx"
+            assert r"\cos" in res["result"] and r"\sin" in res["result"]
+
+            # \left(...\right) wrapper
+            res_left = solve_latex(r"\frac{d}{dx}\left(x \sin(x)\right)", action=action)
+            assert res_left["error"] is None
+            assert res_left["type"] == "derivative"
+            assert r"\cos" in res_left["result"] and r"\sin" in res_left["result"]
+
+            # Handwritten OCR output where 'x' after d/dx was recognized as \times
+            res_times = solve_latex(r"\frac{d}{d x}\times \sin ( x )", action=action)
+            assert res_times["error"] is None
+            assert res_times["type"] == "derivative"
+            assert r"\cos" in res_times["result"]
+
+        # Product of two parenthesized groups must keep both groups intact
+        res_groups = solve_latex(r"\frac{d}{dx} (x + 1)(x - 1)", action="auto")
+        assert res_groups["error"] is None
+        assert "2 x" in res_groups["result"] or "2x" in res_groups["result"]
 
     def test_integrate(self):
         res = solve_latex(r"\cos(x)", action="integrate")
         assert res["type"] == "integral"
         assert r"\sin" in res["result"]
         assert "+ C" in res["result"]
+        assert len(res["steps"]) >= 2
+
+    def test_integrate_by_parts_and_u_sub(self):
+        res_parts = solve_latex(r"x \sin(x)", action="integrate")
+        assert any("Integration by Parts" in s["title"] for s in res_parts["steps"])
+        parts_apply = [s for s in res_parts["steps"] if s["title"] == "Apply Parts Formula"]
+        assert parts_apply and r"+ \int \cos" in parts_apply[0]["latex"]
+
+        res_usub = solve_latex(r"2 x \cos(x^2)", action="integrate")
+        assert any("u-Substitution" in s["title"] for s in res_usub["steps"])
+
+    def test_integrate_fallback(self):
+        res = solve_latex(r"e^{-x^2}", action="integrate")
+        assert res["type"] == "integral"
+        assert len(res["steps"]) >= 1
+
+    def test_factor_and_irreducible(self):
+        res_fact = solve_latex(r"x^2 - 4", action="factor")
+        assert any("Factored Form" in s["title"] for s in res_fact["steps"])
+
+        res_irred = solve_latex(r"x + 1", action="factor")
+        assert any("Irreducible" in s["title"] for s in res_irred["steps"])
+
+    def test_continuity_and_differentiability_steps(self):
+        res_cont = solve_latex(r"\frac{1}{x - 2}", action="continuity")
+        assert res_cont["type"] == "expression"
+        assert any("Denominator Constraint" in s["title"] for s in res_cont["steps"])
+
+        res_diff = solve_latex(r"|x - 1|", action="differentiability")
+        assert res_diff["type"] == "derivative"
+        assert len(res_diff["steps"]) >= 2
+
+    def test_expand_and_limits(self):
+        res_exp = solve_latex("(x + 2)^3", action="expand")
+        assert res_exp["type"] == "expression"
+        assert "12 x" in res_exp["result"] or "12x" in res_exp["result"]
+        assert any("Binomial" in s["title"] for s in res_exp["steps"])
+
+        res_lim = solve_latex(r"\frac{\sin(x)}{x}", action="limit", limit_to="0")
+        assert res_lim["result"] == "1"
+        assert any("Indeterminate" in s["title"] for s in res_lim["steps"])
+
+        res_lim_inf = solve_latex(r"\frac{1}{x}", action="limit", limit_to="oo")
+        assert res_lim_inf["result"] == "0"
+
+        res_auto_lim = solve_latex(r"\lim_{x \to 0} \frac{\sin(x)}{x}")
+        assert res_auto_lim["result"] == "1"
+
+    def test_euler_e_constant_handling(self):
+        meta = extract_variables(r"x e^{x}")
+        assert meta["variables"] == ["x"]
+
+        res_int = solve_latex(r"x e^{x}", action="integrate")
+        assert "e" in res_int["result"]
+        assert any("Integration by Parts" in s["title"] for s in res_int["steps"])
+
+        # Uppercase E in E = mc^2 must remain a solveable symbol
+        res_emc2 = solve_latex(r"E = m c^{2}", target_var="m", action="solve")
+        assert "E" in res_emc2["result"]
+
+    def test_definite_integral_and_bounds(self):
+        res = solve_latex("x^2", action="integrate", lower_bound="0", upper_bound="3")
+        assert res["type"] == "integral"
+        assert res["result"] == "9"
+        assert res["integral_bounds"] == ["0", "3"]
+        assert res["antiderivative_latex"] == r"\frac{x^{3}}{3}"
+        assert any("Fundamental Theorem" in s["title"] for s in res["steps"])
+
+        # Explicit y = f(x) equations should integrate f(x), not (y - f(x))
+        res_yx = solve_latex("y = 3x^2 + 7", target_var="x", action="integrate", lower_bound="2", upper_bound="3")
+        assert res_yx["result"] == "26"
+        assert res_yx["antiderivative_latex"] == r"x \left(x^{2} + 7\right)"
+
+    def test_function_insights(self):
+        ins = compute_function_insights("x^2 - 4")
+        assert ins["supported"] is True
+        assert "-2" in ins["roots"] and "2" in ins["roots"]
+        assert ins["y_intercept"] == "(0, -4)"
+        assert ins["symmetry"] == "Even"
+        assert any(p["kind"] == "min" and p["x"] == 0.0 and p["y"] == -4.0 for p in ins["points"])
+
+        implicit = compute_function_insights("x^2 + y^2 = 25")
+        assert implicit["supported"] is False
+
+    def test_practice_generate_and_symbolic_check(self):
+        prob_eq = generate_similar_problem("2x + 4 = 10", action="solve", target_var="x")
+        assert prob_eq["action"] == "solve"
+        chk_ok = check_practice_answer(prob_eq["prompt_latex"], prob_eq["answer_latex"], action="solve", target_var="x")
+        assert chk_ok["correct"] is True
+        chk_bad = check_practice_answer(prob_eq["prompt_latex"], "9999", action="solve", target_var="x")
+        assert chk_bad["correct"] is False
+
+        # Integral grading ignores + C differences
+        chk_int = check_practice_answer(r"\int 2x \, dx", "x^2 + 42", action="integrate", target_var="x")
+        assert chk_int["correct"] is True
+
+        # Factoring requires factored form, not unfactored expanded form
+        chk_unfactored = check_practice_answer("x^2 - 9", "x^2 - 9", action="factor")
+        assert chk_unfactored["correct"] is False
+        chk_factored = check_practice_answer("x^2 - 9", "(x - 3)(x + 3)", action="factor")
+        assert chk_factored["correct"] is True
+
+        # Student writing y = <expr> or <expr> = 0 on non-equation problems should not crash
+        chk_y_eq = check_practice_answer(r"\frac{d}{dx}\left[x^3\right]", "y = 3x^2", action="diff", target_var="x")
+        assert chk_y_eq["correct"] is True
+        chk_eq_zero = check_practice_answer("x^2 - 9", "(x - 3)(x + 3) = 0", action="factor")
+        assert chk_eq_zero["correct"] is False
 
     def test_extract_variables(self):
         meta = extract_variables("x^2 + y^2 = 25")
