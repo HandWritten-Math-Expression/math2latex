@@ -24,10 +24,10 @@ try:
             max_length=100,
         )
         beam_size: int = Field(
-            default=1,
+            default=5,
             ge=1,
             le=5,
-            description="Beam size for decoding (1 = fast greedy default, 3-5 = beam search).",
+            description="Beam size for decoding (5 = highest accuracy beam search default, 1 = greedy).",
         )
 
         @field_validator("strokes")
@@ -69,8 +69,29 @@ try:
         target_var: Optional[str] = Field(default=None, max_length=20, description="Optional target variable to solve for or differentiate with respect to.")
         action: Optional[str] = Field(
             default="auto",
-            description="CAS action to perform: 'auto', 'solve', 'simplify', 'factor', 'diff', 'integrate', 'continuity', 'differentiability'."
+            description="CAS action to perform: 'auto', 'solve', 'simplify', 'factor', 'expand', 'diff', 'integrate', 'limit', 'continuity', 'differentiability'."
         )
+        limit_to: Optional[str] = Field(
+            default="0",
+            max_length=32,
+            description="Target approach value when action is 'limit' (e.g., '0', 'oo', '-oo', '1').",
+        )
+        lower_bound: Optional[str] = Field(
+            default=None,
+            max_length=32,
+            description="Optional lower bound for definite integration.",
+        )
+        upper_bound: Optional[str] = Field(
+            default=None,
+            max_length=32,
+            description="Optional upper bound for definite integration.",
+        )
+
+    class SolveStep(BaseModel):
+        """A single intermediate step in a CAS solution."""
+        title: str = Field(..., description="Short rule or operation name.")
+        explanation: str = Field(..., description="Plain-English explanation of the step.")
+        latex: str = Field(default="", description="LaTeX representation of the intermediate state.")
 
     class SolveResponse(BaseModel):
         """Response payload from SymPy solver."""
@@ -79,6 +100,9 @@ try:
         result: str = Field(default="", description="LaTeX string of computed answer.")
         numeric: Optional[str] = Field(default=None, description="Optional decimal approximation.")
         variables: List[str] = Field(default_factory=list, description="Free variables detected in the expression.")
+        steps: List[SolveStep] = Field(default_factory=list, description="Step-by-step intermediate explanations.")
+        integral_bounds: Optional[List[str]] = Field(default=None, description="Optional [lower, upper] bounds when a definite integral is evaluated.")
+        antiderivative_latex: Optional[str] = Field(default=None, description="Optional indefinite antiderivative F(x) LaTeX for plotting alongside definite integral area.")
         error: Optional[str] = Field(default=None, description="Error message if computation failed.")
 
     class AnalyzeRequest(BaseModel):
@@ -90,6 +114,50 @@ try:
         variables: List[str] = Field(default_factory=list, description="Sorted list of free variable names.")
         graphable: bool = Field(default=False, description="Whether the expression can be plotted.")
         has_equals: bool = Field(default=False, description="Whether the expression contains an equals sign.")
+
+    class InsightPoint(BaseModel):
+        """Key geometric point on a 2D curve (root, y-intercept, local min/max)."""
+        x: float
+        y: float
+        label: str
+        kind: str = Field(..., description="'root', 'y_intercept', 'min', or 'max'")
+
+    class InsightsResponse(BaseModel):
+        """Key mathematical properties of a single-variable function."""
+        supported: bool = Field(default=False)
+        roots: List[str] = Field(default_factory=list)
+        y_intercept: Optional[str] = Field(default=None)
+        extrema: List[str] = Field(default_factory=list)
+        symmetry: Optional[str] = Field(default=None)
+        points: List[InsightPoint] = Field(default_factory=list)
+
+    class PracticeGenerateRequest(BaseModel):
+        """Request to generate a randomized practice problem similar to the given expression."""
+        latex: str = Field(..., min_length=1, max_length=1000)
+        action: Optional[str] = Field(default="auto")
+        target_var: Optional[str] = Field(default=None, max_length=20)
+
+    class PracticeGenerateResponse(BaseModel):
+        """Generated practice problem payload."""
+        prompt_latex: str
+        instruction: str
+        hint: str
+        answer_latex: str
+        action: str
+        target_var: Optional[str] = None
+
+    class PracticeCheckRequest(BaseModel):
+        """Request to symbolically grade a student's practice answer."""
+        problem_latex: str = Field(..., min_length=1, max_length=1000)
+        student_latex: str = Field(..., min_length=1, max_length=1000)
+        action: Optional[str] = Field(default="auto")
+        target_var: Optional[str] = Field(default=None, max_length=20)
+
+    class PracticeCheckResponse(BaseModel):
+        """Symbolic verification result for a student's answer."""
+        correct: bool
+        feedback: str
+        expected_latex: str = Field(default="")
 
 except ImportError:
     # Lightweight fallback when pydantic is not yet installed
