@@ -93,6 +93,26 @@ def serve_workspace():
     return {"message": "Workspace not found. Check /docs or /api/health"}
 
 
+def _logo_file_response() -> FileResponse:
+    """Returns the shared brand logo PNG response or raises 404 if missing."""
+    logo_path = os.path.join(REPO_ROOT, "frontend", "assets", "logo.png")
+    if os.path.exists(logo_path):
+        return FileResponse(logo_path, media_type="image/png")
+    raise HTTPException(status_code=404, detail="Logo not found")
+
+
+@app.get("/assets/logo.png", include_in_schema=False)
+def serve_logo():
+    """Serves the Math2LaTeX brand logo image."""
+    return _logo_file_response()
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def serve_favicon():
+    """Serves the Math2LaTeX brand logo as the browser favicon."""
+    return _logo_file_response()
+
+
 @app.get("/api/health", response_model=HealthResponse)
 def health_check() -> HealthResponse:
     """Returns system status, active mode ('model' vs 'mock'), and checkpoint path."""

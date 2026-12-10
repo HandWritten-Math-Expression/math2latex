@@ -370,11 +370,17 @@ class TestFastAPIEndpoints:
         home = client.get("/")
         assert home.status_code == 200
         assert "Open the workspace" in home.text
+        assert "/assets/logo.png" in home.text
         assert 'href="/app"' in home.text
 
         workspace = client.get("/app")
         assert workspace.status_code == 200
         assert "mathCanvas" in workspace.text
+        assert "/assets/logo.png" in workspace.text
+
+        logo = client.get("/assets/logo.png")
+        assert logo.status_code == 200
+        assert logo.headers["content-type"].startswith("image/png")
 
 
 if __name__ == "__main__":

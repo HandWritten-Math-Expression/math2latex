@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Math2LaTeX — Don't type LaTeX, just write it</title>
   <meta name="description" content="Draw any equation by hand. Get clean LaTeX, step-by-step solutions, and graphs. Free, no account." />
+  <link rel="icon" type="image/png" href="/assets/logo.png" />
+  <link rel="apple-touch-icon" href="/assets/logo.png" />
 
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -68,9 +70,7 @@
   <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
     <div class="max-w-7xl mx-auto px-5 md:px-8 h-16 flex items-center justify-between gap-4">
       <a href="/" class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-lg shadow-sm">
-          ∑
-        </div>
+        <img src="/assets/logo.png" alt="Math2LaTeX logo" class="w-9 h-9 rounded-xl shadow-sm object-contain shrink-0" />
         <span class="text-base font-bold tracking-tight text-slate-900 text-heading">Math2LaTeX</span>
       </a>
 
@@ -480,7 +480,10 @@
   <!-- ══════════════ FOOTER ══════════════ -->
   <footer class="mt-auto border-t border-slate-200/80 py-6 px-5 md:px-8 text-xs text-slate-400">
     <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-      <span>Math2LaTeX · Write math. Get LaTeX, steps, and graphs.</span>
+      <span class="inline-flex items-center gap-2">
+        <img src="/assets/logo.png" alt="" class="w-5 h-5 rounded-md object-contain" />
+        <span>Math2LaTeX · Write math. Get LaTeX, steps, and graphs.</span>
+      </span>
       <div class="flex items-center gap-5">
         <a href="#how-it-works" class="hover:text-indigo-600 transition">How it works</a>
         <a href="#features" class="hover:text-indigo-600 transition">Features</a>

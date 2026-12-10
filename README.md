@@ -10,6 +10,8 @@ pinned: false
 
 # Math2LaTeX
 
+<img src="frontend/assets/logo.png" alt="Math2LaTeX Logo" width="72" />
+
 > Handwritten Math Expressions → Canonical LaTeX, Step-by-Step CAS Solutions & Interactive Graphs
 
 Math2LaTeX is a full-stack handwritten math recognition and symbolic math workbench. Sketch expressions on an interactive HTML5 canvas, convert strokes to canonical LaTeX with a PyTorch CNN + Row Bi-LSTM + Transformer model grounded in [Deng et al., "Image-to-Markup Generation with Coarse-to-Fine Attention" (ICML 2017)](https://arxiv.org/abs/1609.04938), inspect rule-by-rule SymPy derivations, and plot functions interactively on Desmos—with zero login required.
@@ -140,6 +142,7 @@ Math2Latex/
 │   ├── requirements.txt          # Slim runtime dependencies
 │   └── tests/test_api.py         # Backend API & CAS unit tests
 ├── frontend/
+│   ├── assets/logo.png           # Brand logo & favicon
 │   ├── landing.html              # Product landing page (/)
 │   └── index.html                # Interactive canvas, CAS & Desmos workspace (/app)
 ├── model/
