@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Math2LaTeX — Don't type LaTeX, just write it</title>
+  <meta name="description" content="Draw any equation by hand. Get clean LaTeX, step-by-step solutions, and graphs. Free, no account." />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" crossorigin="anonymous" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- KaTeX CSS & JS for live rendered equations -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js" crossorigin="anonymous"></script>
+
+  <style>
+    * { font-family: 'Inter', system-ui, sans-serif; }
+    code, pre, .font-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+    .hero-grid {
+      background-image:
+        linear-gradient(to right, rgba(99, 102, 241, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(99, 102, 241, 0.06) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+    details summary::-webkit-details-marker { display: none; }
+    details[open] .faq-chevron { transform: rotate(180deg); }
+    html.dark .hero-grid {
+      background-image:
+        linear-gradient(to right, rgba(129, 140, 248, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(129, 140, 248, 0.08) 1px, transparent 1px);
+    }
+    html.dark body { background-color: #0F172A; color: #E2E8F0; }
+    html.dark header { background-color: rgba(30, 41, 59, 0.92); border-color: #334155; }
+    html.dark .surface-card { background-color: #1E293B !important; border-color: #334155 !important; }
+    html.dark .surface-subtle { background-color: #0F172A !important; border-color: #334155 !important; }
+    html.dark .text-heading { color: #F8FAFC !important; }
+    html.dark .text-body { color: #CBD5E1 !important; }
+    html.dark .text-muted { color: #94A3B8 !important; }
+    /* Hero demo: draw -> graph -> solve */
+    .demo-stage { position: absolute; inset: 0; padding: 16px; opacity: 0; visibility: hidden; transition: opacity .45s ease, visibility .45s; overflow: hidden; }
+    .demo-stage.active { opacity: 1; visibility: visible; }
+    .demo-pill { padding: 3px 8px; border-radius: 8px; color: #94A3B8; transition: all .3s ease; }
+    .demo-pill.active { color: #4338CA; background: #EEF2FF; }
+    html.dark .demo-pill.active { color: #C7D2FE; background: rgba(99, 102, 241, .25); }
+  </style>
+</head>
+
+<body class="bg-[#F8FAFC] text-slate-800 min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- ══════════════ NAVBAR ══════════════ -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+    <div class="max-w-7xl mx-auto px-5 md:px-8 h-16 flex items-center justify-between gap-4">
+      <a href="/" class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-lg shadow-sm">
+          ∑
+        </div>
+        <span class="text-base font-bold tracking-tight text-slate-900 text-heading">Math2LaTeX</span>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 text-body">
+        <a href="#how-it-works" class="hover:text-indigo-600 transition">How it works</a>
+        <a href="#features" class="hover:text-indigo-600 transition">Features</a>
+        <a href="#use-cases" class="hover:text-indigo-600 transition">Who it's for</a>
+        <a href="#faq" class="hover:text-indigo-600 transition">FAQ</a>
+      </nav>
+
+      <div class="flex items-center gap-2.5">
+        <button id="themeToggleBtn" type="button" onclick="toggleDarkMode()" title="Toggle dark mode"
+          class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 surface-subtle text-body transition cursor-pointer flex items-center gap-1.5">
+          <span id="themeIcon">🌙</span>
+          <span id="themeLabel" class="hidden sm:inline">Dark</span>
+        </button>
+        <a href="/app"
+          class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition inline-flex items-center gap-1.5">
+          <span>Try it free</span>
+          <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ══════════════ HERO ══════════════ -->
+  <section class="relative overflow-hidden border-b border-slate-200/80 hero-grid">
+    <div class="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[780px] h-[340px] rounded-full bg-gradient-to-r from-indigo-400/20 via-violet-400/15 to-sky-400/20 blur-3xl"></div>
+
+    <div class="relative max-w-7xl mx-auto px-5 md:px-8 py-14 md:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+      <!-- Left copy -->
+      <div class="lg:col-span-6 space-y-6">
+
+        <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 text-heading leading-[1.08]">
+          Don't type LaTeX,
+          <span class="block italic bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent mt-1">
+            just write it.
+          </span>
+        </h1>
+
+        <p class="text-lg sm:text-xl text-slate-600 text-body leading-relaxed max-w-xl">
+          Draw any equation by hand. Get clean LaTeX, the steps to solve it, and a graph, all in one place.
+        </p>
+
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <a href="/app"
+            class="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-500/20 transition inline-flex items-center gap-2">
+            <span>Open the workspace</span>
+            <span aria-hidden="true">→</span>
+          </a>
+          <a href="#how-it-works"
+            class="px-5 py-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm surface-card text-body transition">
+            See how it works
+          </a>
+        </div>
+
+        <p class="text-xs text-slate-400 text-muted">Works with a mouse, stylus, or your finger.</p>
+      </div>
+
+      <!-- Right: animated demo (draw → graph → solve) -->
+      <div class="lg:col-span-6">
+        <div class="surface-card bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden" role="img" aria-label="Animated demo: draw x sin(x) on the canvas, see its graph, then get the step-by-step derivative">
+          <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50/80 surface-subtle flex items-center justify-between gap-3">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+              <span class="ml-2 text-[11px] font-medium text-slate-400">Math2LaTeX</span>
+            </div>
+            <div class="flex items-center gap-1 text-[11px] font-semibold">
+              <span class="demo-pill">1 · Draw</span>
+              <span class="demo-pill">2 · Graph</span>
+              <span class="demo-pill">3 · Solve</span>
+            </div>
+          </div>
+
+          <div class="relative h-[400px]">
+            <!-- Stage 1: canvas -->
+            <div class="demo-stage">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Drawing canvas</span>
+                <span class="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">Mouse, stylus, or touch</span>
+              </div>
+              <div class="surface-card bg-white rounded-xl border border-slate-200/80 h-[180px] flex items-center justify-center px-4">
+                <svg id="demoInk" viewBox="0 0 260 110" class="w-full max-w-[380px] h-full text-slate-800 dark:text-slate-100" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                  <path pathLength="1" d="M20 40 L50 80"/>
+                  <path pathLength="1" d="M50 40 L20 80"/>
+                  <path pathLength="1" d="M92 46 C80 36, 68 48, 80 58 C94 66, 90 84, 72 80"/>
+                  <path pathLength="1" d="M108 56 L108 82"/>
+                  <path pathLength="1" data-ms="120" d="M108 42 L108 43"/>
+                  <path pathLength="1" d="M126 82 L126 56 M126 64 C130 52, 150 52, 150 66 L150 82"/>
+                  <path pathLength="1" d="M174 32 C160 50, 160 72, 174 90"/>
+                  <path pathLength="1" d="M188 54 L216 84"/>
+                  <path pathLength="1" d="M216 54 L188 84"/>
+                  <path pathLength="1" d="M230 32 C244 50, 244 72, 230 90"/>
+                </svg>
+              </div>
+              <div class="mt-3 rounded-xl border border-slate-200/90 surface-subtle bg-slate-50/60 p-3">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Recognized formula</div>
+                <div id="demoLatexOut" class="text-xl text-center py-2 text-slate-900 text-heading" style="opacity:0;transition:opacity .5s"></div>
+                <code id="demoLatexCode" class="block text-[11px] text-indigo-600 bg-indigo-50/70 px-2 py-1 rounded" style="opacity:0;transition:opacity .5s">x \sin ( x )</code>
+              </div>
+            </div>
+
+            <!-- Stage 2: graph -->
+            <div class="demo-stage">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Graph view</span>
+                <span class="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">Live</span>
+              </div>
+              <div class="flex flex-wrap gap-2 mb-2 text-[11px] font-medium">
+                <span class="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700">━ Plot: <span id="demoChipF"></span></span>
+                <span class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700">╌ d/dx: <span id="demoChipD"></span></span>
+              </div>
+              <div class="surface-card bg-white rounded-xl border border-slate-200/80 h-[236px] overflow-hidden">
+                <svg id="demoGraph" viewBox="0 0 400 220" class="w-full h-full"></svg>
+              </div>
+              <div id="demoRoots" class="mt-2 flex flex-wrap gap-2 text-[11px] font-semibold" style="opacity:0;transition:opacity .5s">
+                <span class="px-2 py-1 rounded-lg bg-amber-50 text-amber-800">Roots: 0, π</span>
+                <span class="px-2 py-1 rounded-lg bg-slate-100 surface-subtle text-slate-600 text-body">y-int: (0, 0)</span>
+                <span class="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700">Symmetry: Even</span>
+              </div>
+            </div>
+
+            <!-- Stage 3: solution -->
+            <div class="demo-stage">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Solution</span>
+                <span class="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">∂ d/dx</span>
+              </div>
+              <div id="demoResult" class="text-xl text-center py-3 text-slate-900 text-heading" style="opacity:0;transition:opacity .5s"></div>
+              <div class="text-xs font-semibold text-indigo-600 mb-2">Step-by-step solution</div>
+              <div class="space-y-2">
+                <div class="demo-step flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-200/90 surface-subtle bg-slate-50/60 px-3 py-2" style="opacity:0;transition:opacity .5s">
+                  <span class="w-6 h-6 shrink-0 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center justify-center">1</span>
+                  <div class="min-w-0">
+                    <div class="text-sm font-bold text-slate-900 text-heading">Set up derivative</div>
+                    <div class="text-[11px] text-slate-500 text-muted">Differentiate with respect to x.</div>
+                  </div>
+                  <div class="ml-auto text-sm text-slate-900 text-heading" data-tex="\frac{d}{dx}\left[x\sin(x)\right]"></div>
+                </div>
+                <div class="demo-step flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-200/90 surface-subtle bg-slate-50/60 px-3 py-2" style="opacity:0;transition:opacity .5s">
+                  <span class="w-6 h-6 shrink-0 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center justify-center">2</span>
+                  <div class="min-w-0">
+                    <div class="text-sm font-bold text-slate-900 text-heading">Product rule</div>
+                    <div class="text-[11px] text-slate-500 text-muted">Apply (u·v)′ = u′v + uv′.</div>
+                  </div>
+                  <div class="ml-auto text-sm text-slate-900 text-heading" data-tex="(1)(\sin x)+(x)(\cos x)"></div>
+                </div>
+                <div class="demo-step flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-200/90 surface-subtle bg-slate-50/60 px-3 py-2" style="opacity:0;transition:opacity .5s">
+                  <span class="w-6 h-6 shrink-0 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center justify-center">3</span>
+                  <div class="min-w-0">
+                    <div class="text-sm font-bold text-slate-900 text-heading">Simplify result</div>
+                    <div class="text-[11px] text-slate-500 text-muted">Combine and simplify.</div>
+                  </div>
+                  <div class="ml-auto text-sm text-slate-900 text-heading" data-tex="x\cos(x)+\sin(x)"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════ HOW IT WORKS ══════════════ -->
+  <section id="how-it-works" class="border-b border-slate-200/80 bg-white/80 surface-card py-16">
+    <div class="max-w-7xl mx-auto px-5 md:px-8">
+      <div class="max-w-2xl mb-10">
+        <p class="text-xs font-bold uppercase tracking-widest text-indigo-600 mb-2">How it works</p>
+        <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 text-heading">
+          From scribble to answer, <span class="italic text-indigo-600">in seconds.</span>
+        </h2>
+        <p class="text-base text-slate-600 text-body mt-3">
+          One canvas. No more hopping between a LaTeX editor, a calculator, and a plotter.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="surface-subtle bg-slate-50 rounded-2xl border border-slate-200 p-5">
+          <div class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs font-bold mb-3">1</div>
+          <h3 class="font-bold text-slate-900 text-heading text-base mb-1.5">Write it</h3>
+          <p class="text-sm text-slate-600 text-body leading-relaxed">
+            Draw your equation the way you would on paper. Or tap a preset to see it in action.
+          </p>
+        </div>
+
+        <div class="surface-subtle bg-slate-50 rounded-2xl border border-slate-200 p-5">
+          <div class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs font-bold mb-3">2</div>
+          <h3 class="font-bold text-slate-900 text-heading text-base mb-1.5">Fix it</h3>
+          <p class="text-sm text-slate-600 text-body leading-relaxed">
+            Get editable LaTeX right away. Misread a symbol? Change it in the box. No redrawing.
+          </p>
+        </div>
+
+        <div class="surface-subtle bg-slate-50 rounded-2xl border border-slate-200 p-5">
+          <div class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs font-bold mb-3">3</div>
+          <h3 class="font-bold text-slate-900 text-heading text-base mb-1.5">Solve it</h3>
+          <p class="text-sm text-slate-600 text-body leading-relaxed">
+            Solve, differentiate, integrate, take limits, factor. Every answer shows its steps.
+          </p>
+        </div>
+
+        <div class="surface-subtle bg-slate-50 rounded-2xl border border-slate-200 p-5">
+          <div class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs font-bold mb-3">4</div>
+          <h3 class="font-bold text-slate-900 text-heading text-base mb-1.5">See it</h3>
+          <p class="text-sm text-slate-600 text-body leading-relaxed">
+            Graph it, shade the area, drag a slider. Save a PNG when you're done.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════ FEATURES ══════════════ -->
+  <section id="features" class="max-w-7xl mx-auto px-5 md:px-8 py-16 w-full">
+    <div class="max-w-2xl mb-10">
+      <p class="text-xs font-bold uppercase tracking-widest text-indigo-600 mb-2">Features</p>
+      <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 text-heading">
+        Built for how math <span class="italic text-indigo-600">actually</span> gets done.
+      </h2>
+      <p class="text-base text-slate-600 text-body mt-3">
+        Messy, fast, and full of second guesses. So the tool is too forgiving to mind.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div class="surface-card bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs hover:shadow-md transition">
+        <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-lg mb-3.5">✍</div>
+        <h3 class="font-bold text-slate-900 text-heading text-base">Write like it's paper</h3>
+        <p class="text-sm text-slate-600 text-body mt-1.5 leading-relaxed">
+          Undo, redo, replay. Edit the LaTeX and the preview updates as you type.
+        </p>
+      </div>
+
+      <div class="surface-card bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs hover:shadow-md transition">
+        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-lg mb-3.5">∫</div>
+        <h3 class="font-bold text-slate-900 text-heading text-base">See the why, not just the answer</h3>
+        <p class="text-sm text-slate-600 text-body mt-1.5 leading-relaxed">
+          Product rule, u-substitution, discriminants, limits. Each step is spelled out.
+        </p>
+      </div>
+
+      <div class="surface-card bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs hover:shadow-md transition">
+        <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center font-bold text-lg mb-3.5">📈</div>
+        <h3 class="font-bold text-slate-900 text-heading text-base">Graphs that say more</h3>
+        <p class="text-sm text-slate-600 text-body mt-1.5 leading-relaxed">
+          Plot functions and implicit equations. Roots and extrema are marked. Definite integrals get shaded.
+        </p>
+      </div>
+
+      <div class="surface-card bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs hover:shadow-md transition">
+        <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-lg mb-3.5">α</div>
+        <h3 class="font-bold text-slate-900 text-heading text-base">Solve for any variable</h3>
+        <p class="text-sm text-slate-600 text-body mt-1.5 leading-relaxed">
+          Isolate whatever you need in <code class="text-xs">E = mc²</code>. Drag a slider and watch the curve move.
+        </p>
+      </div>
+
+      <div class="surface-card bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs hover:shadow-md transition">
+        <div class="w-10 h-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center font-bold text-lg mb-3.5">📄</div>
+        <h3 class="font-bold text-slate-900 text-heading text-base">Copy it, export it</h3>
+        <p class="text-sm text-slate-600 text-body mt-1.5 leading-relaxed">
+          Copy the LaTeX or the full steps. Save your canvas or solution as a PNG.
+        </p>
+      </div>
+
+      <div class="surface-card bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs hover:shadow-md transition">
+        <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center font-bold text-lg mb-3.5">⚡</div>
+        <h3 class="font-bold text-slate-900 text-heading text-base">Nothing to sign up for</h3>
+        <p class="text-sm text-slate-600 text-body mt-1.5 leading-relaxed">
+          No account, no paywall. Your recent work is saved in your browser, on your device.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════ USE CASES ══════════════ -->
+  <section id="use-cases" class="border-y border-slate-200/80 bg-white/80 surface-card py-16">
+    <div class="max-w-7xl mx-auto px-5 md:px-8">
+      <div class="max-w-2xl mb-10">
+        <p class="text-xs font-bold uppercase tracking-widest text-indigo-600 mb-2">Who it's for</p>
+        <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 text-heading">
+          Made for anyone who <span class="italic text-indigo-600">writes math by hand.</span>
+        </h2>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div class="surface-subtle bg-slate-50 rounded-2xl border border-slate-200 p-6">
+          <span class="inline-block px-2.5 py-1 rounded-md text-[11px] font-bold bg-indigo-50 text-indigo-700 mb-3">Students</span>
+          <h3 class="font-bold text-slate-900 text-heading text-base mb-2">Check your homework. And your understanding.</h3>
+          <p class="text-sm text-slate-600 text-body leading-relaxed">
+            Write the problem, then go through the steps instead of jumping to a number. Play with the graph until it clicks.
+          </p>
+        </div>
+
+        <div class="surface-subtle bg-slate-50 rounded-2xl border border-slate-200 p-6">
+          <span class="inline-block px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 mb-3">Teachers & tutors</span>
+          <h3 class="font-bold text-slate-900 text-heading text-base mb-2">Teach it live. Hand it out after.</h3>
+          <p class="text-sm text-slate-600 text-body leading-relaxed">
+            Walk through a derivative or a shaded integral in class, then export the worked solution as a PNG.
+          </p>
+        </div>
+
+        <div class="surface-subtle bg-slate-50 rounded-2xl border border-slate-200 p-6">
+          <span class="inline-block px-2.5 py-1 rounded-md text-[11px] font-bold bg-violet-50 text-violet-700 mb-3">Researchers & writers</span>
+          <h3 class="font-bold text-slate-900 text-heading text-base mb-2">Skip the curly braces.</h3>
+          <p class="text-sm text-slate-600 text-body leading-relaxed">
+            Sketch the formula, copy the LaTeX, paste it into your paper or slides. Done.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════ FAQ ══════════════ -->
+  <section id="faq" class="max-w-4xl mx-auto px-5 md:px-8 py-16 w-full">
+    <div class="text-center max-w-2xl mx-auto mb-10">
+      <p class="text-xs font-bold uppercase tracking-widest text-indigo-600 mb-2">FAQ</p>
+      <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 text-heading">
+        Good <span class="italic text-indigo-600">questions.</span>
+      </h2>
+    </div>
+
+    <div class="space-y-3">
+      <details class="group surface-card bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+        <summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-slate-900 text-heading text-sm sm:text-base">
+          <span>Do I need an account?</span>
+          <svg class="faq-chevron w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </summary>
+        <p class="mt-3 text-sm text-slate-600 text-body leading-relaxed">
+          No. Click <strong>Open the workspace</strong> and start drawing. There's no login and no paywall. Your recent work is saved in your own browser.
+        </p>
+      </details>
+
+      <details class="group surface-card bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+        <summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-slate-900 text-heading text-sm sm:text-base">
+          <span>What kind of math can it do?</span>
+          <svg class="faq-chevron w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </summary>
+        <p class="mt-3 text-sm text-slate-600 text-body leading-relaxed">
+          Equations with one or many variables, plus simplifying, factoring, and expanding. Derivatives (<code class="text-xs">d/dx</code>), indefinite and definite integrals, and limits. It can also check continuity and differentiability, and find roots and local extrema.
+        </p>
+      </details>
+
+      <details class="group surface-card bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+        <summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-slate-900 text-heading text-sm sm:text-base">
+          <span>What if it misreads my handwriting?</span>
+          <svg class="faq-chevron w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </summary>
+        <p class="mt-3 text-sm text-slate-600 text-body leading-relaxed">
+          Just fix it. The LaTeX box is always editable, so change the character or exponent and the steps and graph update right away. No need to redraw.
+        </p>
+      </details>
+
+      <details class="group surface-card bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+        <summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-slate-900 text-heading text-sm sm:text-base">
+          <span>How do definite integrals show up on the graph?</span>
+          <svg class="faq-chevron w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </summary>
+        <p class="mt-3 text-sm text-slate-600 text-body leading-relaxed">
+          Add bounds <code class="text-xs">[a, b]</code> and you get the exact value, the area shaded between <code class="text-xs">a</code> and <code class="text-xs">b</code>, and the antiderivative drawn on the same graph.
+        </p>
+      </details>
+
+      <details class="group surface-card bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+        <summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-slate-900 text-heading text-sm sm:text-base">
+          <span>Can I use my work in notes or slides?</span>
+          <svg class="faq-chevron w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </summary>
+        <p class="mt-3 text-sm text-slate-600 text-body leading-relaxed">
+          Yes. Copy the LaTeX, copy the full step-by-step solution, or export a PNG of your drawing or the finished solution card.
+        </p>
+      </details>
+    </div>
+  </section>
+
+  <!-- ══════════════ BOTTOM CTA ══════════════ -->
+  <section class="max-w-7xl mx-auto px-5 md:px-8 pb-16 w-full">
+    <div class="rounded-3xl bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-700 p-8 sm:p-12 text-white shadow-xl flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+      <div class="space-y-2 max-w-xl">
+        <h2 class="text-3xl sm:text-4xl font-bold tracking-tight">Stop typing backslashes.</h2>
+        <p class="text-base sm:text-lg text-indigo-100">
+          Write one equation and see what happens. It's free, and there's nothing to sign up for.
+        </p>
+      </div>
+      <div class="shrink-0">
+        <a href="/app"
+          class="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white text-indigo-700 hover:bg-indigo-50 font-bold text-sm shadow-md transition">
+          <span>Open the workspace</span>
+          <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════ FOOTER ══════════════ -->
+  <footer class="mt-auto border-t border-slate-200/80 py-6 px-5 md:px-8 text-xs text-slate-400">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+      <span>Math2LaTeX · Write math. Get LaTeX, steps, and graphs.</span>
+      <div class="flex items-center gap-5">
+        <a href="#how-it-works" class="hover:text-indigo-600 transition">How it works</a>
+        <a href="#features" class="hover:text-indigo-600 transition">Features</a>
+        <a href="#faq" class="hover:text-indigo-600 transition">FAQ</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const themeIcon = document.getElementById("themeIcon");
+    const themeLabel = document.getElementById("themeLabel");
+    let isDark = false;
+
+    function applyTheme(dark) {
+      isDark = !!dark;
+      document.documentElement.classList.toggle("dark", isDark);
+      themeIcon.textContent = isDark ? "☀️" : "🌙";
+      themeLabel.textContent = isDark ? "Light" : "Dark";
+    }
+
+    function toggleDarkMode() {
+      applyTheme(!isDark);
+      try { localStorage.setItem("math2latex_dark", isDark ? "1" : "0"); } catch (_) {}
+    }
+
+    /* ---------- Hero demo: draw -> graph -> solve ---------- */
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+
+    function tween(ms, fn) {
+      return new Promise((resolve) => {
+        const t0 = performance.now();
+        function frame(now) {
+          const p = Math.min(1, (now - t0) / ms);
+          fn(ease(p));
+          if (p < 1) requestAnimationFrame(frame); else resolve();
+        }
+        requestAnimationFrame(frame);
+      });
+    }
+
+    function buildGraph() {
+      const svg = document.getElementById("demoGraph");
+      const W = 400, H = 220, xmin = -10, xmax = 10, ymin = -8, ymax = 8;
+      const X = (x) => ((x - xmin) / (xmax - xmin)) * W;
+      const Y = (y) => H - ((y - ymin) / (ymax - ymin)) * H;
+      const f = (x) => x * Math.sin(x);
+      const df = (x) => x * Math.cos(x) + Math.sin(x);
+      const path = (fn) => {
+        let d = "";
+        for (let i = 0; i <= 480; i++) {
+          const x = xmin + ((xmax - xmin) * i) / 480;
+          d += (i ? "L" : "M") + X(x).toFixed(1) + " " + Y(fn(x)).toFixed(1) + " ";
+        }
+        return d;
+      };
+
+      let s = "";
+      for (let x = -10; x <= 10; x += 2) s += `<line x1="${X(x)}" y1="0" x2="${X(x)}" y2="${H}" stroke="currentColor" stroke-opacity=".12"/>`;
+      for (let y = -8; y <= 8; y += 2) s += `<line x1="0" y1="${Y(y)}" x2="${W}" y2="${Y(y)}" stroke="currentColor" stroke-opacity=".12"/>`;
+      s += `<line x1="0" y1="${Y(0)}" x2="${W}" y2="${Y(0)}" stroke="currentColor" stroke-opacity=".6" stroke-width="1.2"/>`;
+      s += `<line x1="${X(0)}" y1="0" x2="${X(0)}" y2="${H}" stroke="currentColor" stroke-opacity=".6" stroke-width="1.2"/>`;
+      [-5, 5].forEach((v) => {
+        s += `<text x="${X(v)}" y="${Y(0) + 12}" font-size="9" text-anchor="middle" fill="currentColor" fill-opacity=".6">${v}</text>`;
+        s += `<text x="${X(0) - 4}" y="${Y(v) + 3}" font-size="9" text-anchor="end" fill="currentColor" fill-opacity=".6">${v}</text>`;
+      });
+      s += `<defs>
+        <clipPath id="demoClipF"><rect id="demoClipFr" x="0" y="0" width="0" height="${H}"/></clipPath>
+        <clipPath id="demoClipD"><rect id="demoClipDr" x="0" y="0" width="0" height="${H}"/></clipPath>
+      </defs>`;
+      s += `<path d="${path(f)}" clip-path="url(#demoClipF)" fill="none" stroke="#6366F1" stroke-width="2.4" stroke-linejoin="round"/>`;
+      s += `<path d="${path(df)}" clip-path="url(#demoClipD)" fill="none" stroke="#10B981" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round"/>`;
+      s += `<g id="demoPts" style="opacity:0;transition:opacity .4s">
+        <circle cx="${X(0)}" cy="${Y(0)}" r="4" fill="#F59E0B"/>
+        <circle cx="${X(Math.PI)}" cy="${Y(0)}" r="4" fill="#F59E0B"/>
+        <text x="${X(0) + 8}" y="${Y(0) - 8}" font-size="10" font-weight="600" fill="#D97706">(0, 0)</text>
+        <text x="${X(Math.PI) + 6}" y="${Y(0) - 8}" font-size="10" font-weight="600" fill="#D97706">(π, 0)</text>
+      </g>`;
+      svg.innerHTML = s;
+    }
+
+    async function runDemo() {
+      const $ = (id) => document.getElementById(id);
+      const stages = [...document.querySelectorAll(".demo-stage")];
+      const pills = [...document.querySelectorAll(".demo-pill")];
+      const inkPaths = [...document.querySelectorAll("#demoInk path")];
+      const steps = [...document.querySelectorAll(".demo-step")];
+      const setOp = (el, v) => { el.style.opacity = v; };
+
+      const show = (i) => {
+        stages.forEach((s, k) => s.classList.toggle("active", k === i));
+        pills.forEach((p, k) => p.classList.toggle("active", k === i));
+      };
+
+      const resetDraw = () => {
+        inkPaths.forEach((p) => { p.style.strokeDasharray = "1 2"; p.style.strokeDashoffset = "1"; });
+        setOp($("demoLatexOut"), 0);
+        setOp($("demoLatexCode"), 0);
+      };
+      const resetGraph = () => {
+        $("demoClipFr").setAttribute("width", 0);
+        $("demoClipDr").setAttribute("width", 0);
+        setOp($("demoPts"), 0);
+        setOp($("demoRoots"), 0);
+      };
+      const resetSolve = () => {
+        setOp($("demoResult"), 0);
+        steps.forEach((s) => setOp(s, 0));
+      };
+
+      resetDraw(); resetGraph(); resetSolve();
+
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        inkPaths.forEach((p) => { p.style.strokeDashoffset = "0"; });
+        $("demoClipFr").setAttribute("width", 400);
+        $("demoClipDr").setAttribute("width", 400);
+        setOp($("demoLatexOut"), 1); setOp($("demoLatexCode"), 1);
+        setOp($("demoPts"), 1); setOp($("demoRoots"), 1);
+        setOp($("demoResult"), 1); steps.forEach((s) => setOp(s, 1));
+        show(2);
+        return;
+      }
+
+      while (true) {
+        /* 1 · Draw */
+        show(0);
+        await sleep(600);
+        resetSolve();
+        for (const p of inkPaths) {
+          const ms = Number(p.dataset.ms) || 380;
+          await tween(ms, (t) => { p.style.strokeDashoffset = String(1 - t); });
+          await sleep(70);
+        }
+        await sleep(300);
+        setOp($("demoLatexOut"), 1);
+        setOp($("demoLatexCode"), 1);
+        await sleep(1800);
+
+        /* 2 · Graph */
+        show(1);
+        await sleep(600);
+        resetDraw();
+        await tween(1500, (t) => $("demoClipFr").setAttribute("width", 400 * t));
+        await sleep(150);
+        await tween(1500, (t) => $("demoClipDr").setAttribute("width", 400 * t));
+        setOp($("demoPts"), 1);
+        setOp($("demoRoots"), 1);
+        await sleep(2000);
+
+        /* 3 · Solve */
+        show(2);
+        await sleep(600);
+        resetGraph();
+        setOp($("demoResult"), 1);
+        await sleep(800);
+        for (const s of steps) {
+          setOp(s, 1);
+          await sleep(850);
+        }
+        await sleep(3200);
+      }
+    }
+
+    function whenKatex(cb) {
+      if (typeof katex === "undefined") { setTimeout(() => whenKatex(cb), 80); return; }
+      cb();
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      try {
+        if (localStorage.getItem("math2latex_dark") === "1") applyTheme(true);
+      } catch (_) {}
+
+      buildGraph();
+      whenKatex(() => {
+        const r = (el, tex) => katex.render(tex, el, { throwOnError: false });
+        r(document.getElementById("demoLatexOut"), "x \\sin(x)");
+        r(document.getElementById("demoChipF"), "x\\sin(x)");
+        r(document.getElementById("demoChipD"), "x\\cos(x)+\\sin(x)");
+        r(document.getElementById("demoResult"), "\\frac{d}{dx}\\left[x\\sin x\\right] = x\\cos(x) + \\sin(x)");
+        document.querySelectorAll("[data-tex]").forEach((el) => r(el, el.dataset.tex));
+        runDemo();
+      });
+    });
+  </script>
+</body>
+</html>

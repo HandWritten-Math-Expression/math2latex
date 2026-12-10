@@ -366,6 +366,15 @@ class TestFastAPIEndpoints:
         res = client.post("/api/v1/predict/strokes", json={"strokes": []})
         assert res.status_code == 422
 
+    def test_landing_and_workspace_routes(self, client):
+        home = client.get("/")
+        assert home.status_code == 200
+        assert "Open Interactive Workspace" in home.text
+
+        workspace = client.get("/app")
+        assert workspace.status_code == 200
+        assert "mathCanvas" in workspace.text
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

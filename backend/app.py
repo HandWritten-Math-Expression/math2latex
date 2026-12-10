@@ -73,12 +73,24 @@ app.add_middleware(
 
 
 @app.get("/", include_in_schema=False)
-def serve_frontend():
-    """Serves the frontend directly from FastAPI root URL."""
+def serve_landing():
+    """Serves the product landing page from FastAPI root URL."""
+    landing_path = os.path.join(REPO_ROOT, "frontend", "landing.html")
+    if os.path.exists(landing_path):
+        return FileResponse(landing_path)
     index_path = os.path.join(REPO_ROOT, "frontend", "index.html")
     if os.path.exists(index_path):
         return FileResponse(index_path)
     return {"message": "Math2LaTeX API is running. Check /docs or /api/health"}
+
+
+@app.get("/app", include_in_schema=False)
+def serve_workspace():
+    """Serves the interactive Math2LaTeX drawing and CAS workspace."""
+    index_path = os.path.join(REPO_ROOT, "frontend", "index.html")
+    if os.path.exists(index_path):
+        return FileResponse(index_path)
+    return {"message": "Workspace not found. Check /docs or /api/health"}
 
 
 @app.get("/api/health", response_model=HealthResponse)
