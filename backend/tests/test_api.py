@@ -369,7 +369,8 @@ class TestFastAPIEndpoints:
     def test_landing_and_workspace_routes(self, client):
         home = client.get("/")
         assert home.status_code == 200
-        assert "Open Interactive Workspace" in home.text
+        assert "Open the workspace" in home.text
+        assert 'href="/app"' in home.text
 
         workspace = client.get("/app")
         assert workspace.status_code == 200
